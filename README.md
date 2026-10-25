@@ -4,6 +4,8 @@ A local image-creation studio for **GPT-image-2, MAI-Image-2.5-Flash and FLUX.2-
 
 ## Azure serverless deployment
 
+**App generation:** choose **Generate app** in the top navigation for private projects, queued follow-up builds, website bundles, Android debug APKs and downloadable assets. New app builds default to Astra; regular chat remains Sol. Website assets include a sandboxed **Preview** hosted by the existing app and storage, with no new Azure resource. See [build targets, security and operating limits](builder/README.md). This feature requires Azure storage and the isolated build-job deployment.
+
 The application also supports Azure Container Apps Consumption with Blob, Table and Queue Storage. See [deployment and administrator setup](infra/README.md) for the deployed environment, scale-to-zero behavior, costs and operations. The local SQLite instructions below still apply to local mode; the serverless deployment does not use a mounted SQLite database.
 
 ## Included features
@@ -26,11 +28,11 @@ The application also supports Azure Container Apps Consumption with Blob, Table 
 
 Prerequisite: **.NET 10 SDK**. It is already installed on the machine where this repository was created.
 
-1. Open **appsettings.Local.json** in the repository. This local-only file has already been created, is git-ignored, and is excluded from publishing and Docker builds.
-2. Fill in these fields under `Foundry`:
+1. Store model configuration and credentials in the existing Azure Key Vault JSON secret, **foundryconfig** in **azkv63py4jpyygbgg**. Keep only the nonsecret reference below in **appsettings.Local.json**, which is git-ignored and excluded from publishing and Docker builds.
+2. Configure these fields under `Foundry` in the **Key Vault secret JSON**, preserving the other model sections:
    - `Endpoint`: your resource's HTTPS root from **Keys and Endpoint**, e.g. `https://YOUR-RESOURCE.openai.azure.com/`. Do **not** enter a Foundry project URL, `/api/projects/...`, or a full image-operation URL.
    - `Deployment`: the **deployment name** you assigned to GPT-image-2, which may differ from the model name.
-   - `ApiKey`: your resource key. Enter it directly in the local file, **not in Copilot chat**, browser code, or a committed file.
+  - `ApiKey`: your resource key. Enter it directly in Key Vault, **not in Copilot chat**, browser code, command arguments, or a local configuration file.
    - `AuthMode`: `ApiKey` (default), or see keyless authentication below.
 3. Create the first administrator **once**, using the interactive command below. Enter the password directly in your own terminal, never in Copilot chat. No default account or public registration is provided.
 
@@ -49,20 +51,33 @@ powershell -NoProfile -File scripts/dev.ps1 run
 
 The server starts without accounts or Foundry credentials, but the studio and APIs require login. The login screen explains offline administrator setup when no accounts exist. After login, a setup banner explains missing Foundry configuration; generation stays disabled until configured. **Restart the server after changing configuration.** The readiness indicator checks configuration only, not connectivity. Your first real generation verifies access and can incur your deployment's normal charges.
 
-On a fresh clone, the ignored local file will be absent. Create it yourself with:
+On a fresh clone, the ignored local file will be absent. Use a nonsecret reference to a JSON configuration secret:
 
 ```json
 {
-  "Foundry": {
-    "Endpoint": "https://YOUR-RESOURCE.openai.azure.com/",
-    "Deployment": "YOUR-DEPLOYMENT-NAME",
-    "AuthMode": "ApiKey",
-    "ApiKey": "YOUR-KEY"
+  "KeyVault": {
+    "ConfigurationSecretUri": "https://YOUR-VAULT.vault.azure.net/secrets/foundryconfig/SECRET-VERSION"
   }
 }
 ```
 
-Never commit the completed file. API keys are not encrypted at rest in this local configuration, so protect the repo directory with your OS user permissions.
+### Key Vault configuration
+
+The development `run` action passes `--keyvault`, which enables `KeyVault:ConfigurationSecretUri` when configured. For a direct launch, use `dotnet run -- --keyvault`. Alternatively set `IMAGECHAT_KEYVAULT_SECRET_URI` to the nonsecret URI; that explicitly enables direct loading in any launch mode. Ordinary tests, builds and administrator setup do not opt in and need no Key Vault access unless that environment variable is explicitly set. Existing offline configuration remains supported when no reference is configured.
+
+The SDK uses `DefaultAzureCredential`: sign in with Azure CLI or another supported developer credential in the vault's tenant. The identity needs secret-value **get** access to this configuration secret (for RBAC vaults, **Key Vault Secrets User** at an appropriately narrow scope), not secret administration or listing. The launcher uses the repository-local CLI/cache when installed. It does not sign in, request passwords, or assign permissions automatically.
+
+Verify access without starting the web server or calling a model:
+
+```powershell
+powershell -NoProfile -File scripts/dev.ps1 check-keyvault
+```
+
+The loader reads only the named secret into memory, with a 30-second deadline and a 25 KiB JSON limit. SDK content logging is disabled; authentication, network and JSON errors are redacted and stop startup. There is no fallback to stale local keys after a failed Key Vault read. Configuration precedence is base/local settings, Key Vault, optional cloud JSON, environment variables, then command-line configuration. Avoid putting secrets in command arguments. Use a complete URI to pin a version; omit `/SECRET-VERSION` to read the latest version on each startup. Restart after rotation; pinned references must be updated to the new version.
+
+Production already uses managed identity and an AKV-backed Container Apps secret mounted through `IMAGECHAT_CONFIG_FILE`. That configured file is required at startup. Do not combine the mount and direct Key Vault URI modes. Neither the image nor deployment parameters contain the model keys. See [deployment and rotation](infra/README.md). API keys previously stored locally should be rotated if they were exposed; removing a file value is not secure erasure of backups or editor history.
+
+References: [Key Vault Secrets .NET SDK](https://learn.microsoft.com/dotnet/api/overview/azure/security.keyvault.secrets-readme), [DefaultAzureCredential](https://learn.microsoft.com/dotnet/azure/sdk/authentication/credential-chains).
 
 ### Linux / macOS
 
@@ -153,7 +168,7 @@ Configure `Foundry:Chat:ReasoningEfforts` to the effort names supported by your 
 
 Higher effort can increase latency, reasoning-token use and cost. `MaxOutputTokens` also budgets the provider's reasoning/output tokens, so a high effort with a small budget can produce an incomplete response; increase the server setting deliberately if needed. No raw reasoning, reasoning summaries, pro mode or new tools are requested. Reference: [Azure reasoning model controls](https://learn.microsoft.com/azure/foundry/openai/how-to/reasoning).
 
-Merge the `Foundry.Chat` section from [appsettings.Models.example.json](appsettings.Models.example.json) into your ignored local configuration, preserving existing settings. Configure its own API key or `DefaultAzureCredential`, then restart. The supplied endpoint is `https://embedding-0483-resource.services.ai.azure.com/openai/v1/responses`; an HTTPS resource root is also accepted and the app appends `/openai/v1/responses`. No API-version query or another provider's credentials are inherited. Deployment names are configurable—`gpt-5.6-sol` is treated as your deployment identifier, not a verified public model capability specification.
+Merge the `Foundry.Chat` section from [appsettings.Models.example.json](appsettings.Models.example.json) into the Key Vault configuration JSON, preserving existing settings. Configure its own API key or `DefaultAzureCredential`, update any pinned version, then restart. The supplied endpoint is `https://embedding-0483-resource.services.ai.azure.com/openai/v1/responses`; an HTTPS resource root is also accepted and the app appends `/openai/v1/responses`. No API-version query or another provider's credentials are inherited. Deployment names are configurable—`gpt-5.6-sol` is treated as your deployment identifier, not a verified public model capability specification.
 
 Requests use the Responses API with `stream: true`, `store: false`, `max_output_tokens`, and chronological user/assistant messages. Images are sent as `input_image` base64 data URLs alongside `input_text`. Only visible output text/refusal events are forwarded; reasoning/tool-event content is not exposed. No tools, browsing, image-generation tools or external image URL fetching are enabled. Set `Foundry:Chat:Streaming=false` if your deployment doesn't support streaming; a complete JSON response is handled in that mode. An unsupported request is never automatically retried with different parameters or another model.
 
@@ -161,7 +176,7 @@ Requests use the Responses API with `stream: true`, `store: false`, `max_output_
 
 | Setting (`Foundry:Chat:` prefix) | Default | Meaning |
 | --- | --- | --- |
-| `MaxPromptCharacters` | 64,000 | Maximum prompt length; configurable up to 256,000 |
+| `MaxPromptCharacters` | 64,000 | Maximum prompt length; configurable up to 1,000,000, within the context budget |
 | `MaxContextCharacters` | 256,000 | Text across retained input messages; configurable up to 1,000,000, at least the prompt budget |
 | `MaxContextMessages` | 200 | Retained input-message budget; 2–1,000 |
 | `MaxContextImages` | 8 | Current and historical images; 1–16 |
@@ -249,7 +264,7 @@ Reference: [Microsoft Foundry image generation and editing documentation](https:
 
 ### MAI-Image-2.5-Flash (separate server-side configuration)
 
-Keep your current `Foundry` settings for GPT. **Merge** the `Foundry.Mai` section from [appsettings.Models.example.json](appsettings.Models.example.json) into your ignored local settings; do not replace the whole file or remove your GPT credentials. The example is documentation only and is not automatically loaded.
+Keep your current `Foundry` settings for GPT. **Merge** the `Foundry.Mai` section from [appsettings.Models.example.json](appsettings.Models.example.json) into the Key Vault configuration JSON; do not replace the whole secret or remove your GPT credentials. The example is documentation only and is not automatically loaded.
 
 Set `Foundry:Mai:Endpoint` to the MAI resource root, normally `https://YOUR-RESOURCE.services.ai.azure.com/`, `Foundry:Mai:Deployment` to your exact deployed name, and supply its key locally or choose `DefaultAzureCredential`. Even if both deployments share a resource, configure them explicitly; the app does not send the GPT key to a guessed MAI host or auto-derive resource URLs.
 
@@ -266,7 +281,7 @@ Reference: [MAI image models in Microsoft Foundry](https://learn.microsoft.com/a
 
 ### FLUX.2-pro (independent BFL provider configuration)
 
-Merge the **`Foundry.Flux`** section from [appsettings.Models.example.json](appsettings.Models.example.json) into your ignored local settings. Leave existing GPT and MAI settings intact. Configure its resource-root `Endpoint`, actual `Deployment` name, and key or `DefaultAzureCredential`; restart the server after editing settings. Default deployment is `FLUX.2-pro` and default API version is `preview`. The selector submits the fixed application ID `flux.2-pro`, not a URL or arbitrary deployment name.
+Merge the **`Foundry.Flux`** section from [appsettings.Models.example.json](appsettings.Models.example.json) into the Key Vault configuration JSON. Leave existing GPT and MAI settings intact. Configure its resource-root `Endpoint`, actual `Deployment` name, and key or `DefaultAzureCredential`; update any pinned version and restart after editing settings. Default deployment is `FLUX.2-pro` and default API version is `preview`. The selector submits the fixed application ID `flux.2-pro`, not a URL or arbitrary deployment name.
 
 The Foundry FLUX.2-pro provider uses a different API and key header:
 

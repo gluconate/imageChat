@@ -6,9 +6,13 @@ public sealed record ChatMessage(string Id, string Role, string Text, string? Im
     string Size, string Quality, string Status, string? Error, string? Model = null, string? Deployment = null);
 public sealed record ImageData(byte[] Bytes, string ContentType);
 public sealed record GenerationInput(string Prompt, string Size, string Quality, ImageData? Image, string Model = ModelCatalog.Gpt);
-public sealed class AppException(int statusCode, string message) : Exception(message)
+public sealed class AppException(int statusCode, string message, string? diagnosticCode = null,
+    int? upstreamStatus = null, int? outputCharacters = null) : Exception(message)
 {
     public int StatusCode { get; } = statusCode;
+    public string? DiagnosticCode { get; } = diagnosticCode;
+    public int? UpstreamStatus { get; } = upstreamStatus;
+    public int? OutputCharacters { get; } = outputCharacters;
 }
 
 public static class InputRules

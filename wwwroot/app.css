@@ -100,6 +100,11 @@ svg { flex-shrink: 0; }
 
 /* Spacious, warm canvas. */
 .main { margin-left: 272px; min-height: 100dvh; display: flex; flex-direction: column; }
+.studio-nav { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; font-size: 13px; letter-spacing: 0; }
+.studio-nav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; }
+.studio-nav a:hover { color: var(--ink); }
+.studio-nav a[aria-current="page"] { color: #235b4b; font-weight: 650; border-bottom-color: #235b4b; }
+.chat-studio-nav { margin: 0 36px; padding-top: 6px; border-bottom: 1px solid var(--line); }
 .topbar { display: flex; align-items: center; justify-content: space-between; min-height: 81px; gap: 18px; margin: 0 36px; border-bottom: 1px solid var(--line); }
 .topbar-heading { display: flex; align-items: center; gap: 15px; min-width: 0; }
 .studio-label { font-size: 10px; letter-spacing: 1.7px; font-weight: 600; flex-shrink: 0; }
@@ -329,6 +334,7 @@ dialog::backdrop { background: #1f251ec4; backdrop-filter: blur(5px); }
   .sidebar { width: 240px; padding-inline: 16px; }
   .main { margin-left: 240px; }
   .topbar { margin-inline: 26px; }
+  .chat-studio-nav { margin-inline: 26px; }
   .topbar-actions { gap: 10px; }
   .studio-label, .topbar-divider { display: none; }
   .welcome { padding-inline: 30px; }
@@ -350,6 +356,7 @@ dialog::backdrop { background: #1f251ec4; backdrop-filter: blur(5px); }
   .brand-row { margin-bottom: 29px; }
   .main { margin-left: 0; }
   .topbar { min-height: 69px; margin-inline: 22px; }
+  .chat-studio-nav { margin-inline: 22px; }
   .topbar-heading { gap: 9px; }
   .topbar-heading .chat-title { max-width: 230px; }
   .welcome { max-width: 690px; padding-top: 44px; }
@@ -362,6 +369,7 @@ dialog::backdrop { background: #1f251ec4; backdrop-filter: blur(5px); }
 }
 @media (max-width: 540px) {
   .topbar { margin-inline: 13px; min-height: 62px; gap: 7px; }
+  .chat-studio-nav { margin-inline: 14px; gap: 20px; }
   .topbar-heading { gap: 3px; }
   .topbar-heading .chat-title { font-size: 11px; max-width: 155px; }
   .status-chip { display: none; }

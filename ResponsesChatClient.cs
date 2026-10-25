@@ -68,7 +68,7 @@ public sealed class ChatModelOptions
     // Context construction does not need provider credentials or an endpoint.
     internal string? ContextConfigurationError()
     {
-        if (MaxPromptCharacters is < 1 or > 256000) return "Chat prompt character budget must be between 1 and 256,000.";
+        if (MaxPromptCharacters is < 1 or > 1000000) return "Chat prompt character budget must be between 1 and 1,000,000.";
         if (MaxContextCharacters < MaxPromptCharacters || MaxContextCharacters > 1000000)
             return "Chat context character budget must cover the prompt budget and be at most 1,000,000.";
         if (MaxContextMessages is < 2 or > 1000) return "Chat context message budget must be between 2 and 1,000.";
@@ -114,16 +114,21 @@ public interface ITextChatGenerator
 /// The parent configures HttpClient.Timeout = Timeout.InfiniteTimeSpan and disables
 /// handler redirects/retries. Transport exceptions and cancellation are mapped by the parent.
 /// </summary>
-public sealed class ResponsesChatClient(HttpClient client, ChatModelOptions options, TokenCredential credential) : ITextChatGenerator
+public sealed class ResponsesChatClient(HttpClient client, ChatModelOptions options, TokenCredential credential,
+    int responseCharacterLimit = ResponsesChatClient.MaxResponseCharacters, int? requestTimeoutSeconds = null) : ITextChatGenerator
 {
     public const int MaxResponseCharacters = 12000;
-    private const int MaxProviderBytes = 2 * 1024 * 1024;
-    private const int MaxEventDataBytes = 256 * 1024;
+    private int MaxProviderBytes => responseCharacterLimit > 64000 ? 8 * 1024 * 1024 : 2 * 1024 * 1024;
+    private int MaxEventDataBytes => responseCharacterLimit > 64000 ? 2 * 1024 * 1024 : 256 * 1024;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
     public async IAsyncEnumerable<TextChatEvent> GenerateAsync(TextChatInput input,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        if (responseCharacterLimit is < 1 or > 256000)
+            throw new AppException(503, "Invalid model response limit.");
+        if (requestTimeoutSeconds is < 30 or > 600)
+            throw new AppException(503, "Invalid model request timeout.");
         if (options.ConfigurationError() is { } error) throw new AppException(503, error);
         // Never inherit credentials from another model's shared HttpClient.
         if (client.DefaultRequestHeaders.Contains("api-key") || client.DefaultRequestHeaders.Contains("Authorization"))
@@ -138,7 +143,7 @@ public sealed class ResponsesChatClient(HttpClient client, ChatModelOptions opti
         var apiKey = options.ApiKey;
         var scope = options.TokenScope;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(options.TimeoutSeconds, 30, 210)));
+        deadline.CancelAfter(TimeSpan.FromSeconds(requestTimeoutSeconds ?? options.TimeoutSeconds));
         var token = deadline.Token;
         token.ThrowIfCancellationRequested();
         var requestPayload = new Dictionary<string, object>
@@ -177,12 +182,12 @@ public sealed class ResponsesChatClient(HttpClient client, ChatModelOptions opti
         }
 
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
-        if (!response.IsSuccessStatusCode) throw InvalidResponse(); // Never read or expose provider error bodies.
+        if (!response.IsSuccessStatusCode) throw InvalidResponse("provider_http", (int)response.StatusCode); // Never read or expose provider error bodies.
         var mediaType = response.Content.Headers.ContentType?.MediaType;
         var isJson = string.Equals(mediaType, "application/json", StringComparison.OrdinalIgnoreCase);
         if (!isJson && (!streaming || !string.Equals(mediaType, "text/event-stream", StringComparison.OrdinalIgnoreCase)))
             throw InvalidResponse();
-        if (response.Content.Headers.ContentLength is > MaxProviderBytes) throw InvalidResponse();
+        if (response.Content.Headers.ContentLength > MaxProviderBytes) throw InvalidResponse();
         using var stream = await response.Content.ReadAsStreamAsync(token);
         if (isJson)
         {
@@ -223,7 +228,8 @@ public sealed class ResponsesChatClient(HttpClient client, ChatModelOptions opti
                     case "response.output_text.delta":
                     case "response.refusal.delta":
                         var delta = RequiredString(root, "delta");
-                        if (delta.Length > MaxResponseCharacters - outputCharacters) throw InvalidResponse();
+                        if (delta.Length > responseCharacterLimit - outputCharacters)
+                            throw InvalidResponse("output_limit", outputCharacters: outputCharacters + delta.Length);
                         outputCharacters += delta.Length;
                         yield return new TextChatEvent("delta", delta);
                         break;
@@ -233,10 +239,11 @@ public sealed class ResponsesChatClient(HttpClient client, ChatModelOptions opti
                         yield return new TextChatEvent("completed", text);
                         yield break;
                     case "response.failed":
-                    case "response.incomplete":
                     case "response.error":
                     case "error":
-                        throw InvalidResponse();
+                        throw InvalidResponse("provider_failed", outputCharacters: outputCharacters);
+                    case "response.incomplete":
+                        throw InvalidResponse(IncompleteCode(root), outputCharacters: outputCharacters);
                     // Lifecycle, reasoning, tool calls, and *.done events are not visible text.
                 }
                 continue;
@@ -256,7 +263,7 @@ public sealed class ResponsesChatClient(HttpClient client, ChatModelOptions opti
             hasData = true;
         }
         // EOF (including an unterminated final event) must never commit partial output.
-        throw InvalidResponse();
+        throw InvalidResponse("stream_incomplete", outputCharacters: outputCharacters);
     }
 
     private IReadOnlyList<ChatInputMessage> ValidateInput(TextChatInput input)
@@ -320,8 +327,10 @@ public sealed class ResponsesChatClient(HttpClient client, ChatModelOptions opti
         return content;
     }
 
-    private static string CompletedText(JsonElement response)
+    private string CompletedText(JsonElement response)
     {
+        if (response.ValueKind == JsonValueKind.Object && response.TryGetProperty("status", out var status) && status.ValueKind == JsonValueKind.String && status.GetString() == "incomplete")
+            throw InvalidResponse(IncompleteCode(response));
         if (RequiredString(response, "status") != "completed") throw InvalidResponse();
         var output = RequiredProperty(response, "output");
         if (output.ValueKind != JsonValueKind.Array) throw InvalidResponse();
@@ -341,7 +350,8 @@ public sealed class ResponsesChatClient(HttpClient client, ChatModelOptions opti
                     _ => null
                 };
                 if (visible is null) continue;
-                if (visible.Length > MaxResponseCharacters - text.Length) throw InvalidResponse();
+                if (visible.Length > responseCharacterLimit - text.Length)
+                    throw InvalidResponse("output_limit", outputCharacters: text.Length + visible.Length);
                 text.Append(visible);
             }
         }
@@ -375,7 +385,7 @@ public sealed class ResponsesChatClient(HttpClient client, ChatModelOptions opti
         catch (DecoderFallbackException) { throw InvalidResponse(); }
     }
 
-    private static async IAsyncEnumerable<ReadOnlyMemory<byte>> ReadChunksAsync(Stream stream,
+    private async IAsyncEnumerable<ReadOnlyMemory<byte>> ReadChunksAsync(Stream stream,
         [EnumeratorCancellation] CancellationToken token)
     {
         var buffer = new byte[4096];
@@ -392,7 +402,7 @@ public sealed class ResponsesChatClient(HttpClient client, ChatModelOptions opti
         }
     }
 
-    private static async IAsyncEnumerable<string> ReadLinesAsync(Stream stream,
+    private async IAsyncEnumerable<string> ReadLinesAsync(Stream stream,
         [EnumeratorCancellation] CancellationToken token)
     {
         using var line = new MemoryStream();
@@ -420,5 +430,16 @@ public sealed class ResponsesChatClient(HttpClient client, ChatModelOptions opti
             yield return DecodeUtf8(line.GetBuffer().AsSpan(0, (int)line.Length));
     }
 
-    private static AppException InvalidResponse() => new(502, "The chat provider returned an invalid or unsuccessful response.");
+    private static string IncompleteCode(JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.Object && value.TryGetProperty("response", out var response)) value = response;
+        if (value.ValueKind == JsonValueKind.Object && value.TryGetProperty("incomplete_details", out var details) &&
+            details.ValueKind == JsonValueKind.Object && details.TryGetProperty("reason", out var reason) &&
+            reason.ValueKind == JsonValueKind.String)
+            return reason.GetString() switch { "max_output_tokens" => "output_token_limit", "content_filter" => "content_filter", _ => "provider_incomplete" };
+        return "provider_incomplete";
+    }
+
+    private static AppException InvalidResponse(string code = "invalid_response", int? upstreamStatus = null, int? outputCharacters = null) =>
+        new(502, "The chat provider returned an invalid or unsuccessful response.", code, upstreamStatus, outputCharacters);
 }

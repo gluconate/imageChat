@@ -1863,7 +1863,9 @@
   }
   $("prompt").addEventListener("input", () => { captureDraft(); draftError(""); updateControls(); renderHistory(); });
   for (const id of ["mode", "reasoning-effort", "model", "quality", "size", "use-latest"]) {
-    $(id).addEventListener("change", () => { captureDraft(); draftError(""); renderStatus(); renderHistory(); });
+    $(id).addEventListener("change", () => {
+      captureDraft(); draftError(""); renderStatus(); renderHistory();
+    });
   }
   $("prompt").addEventListener("compositionstart", () => { state.composing = true; });
   $("prompt").addEventListener("compositionend", () => { state.composing = false; });

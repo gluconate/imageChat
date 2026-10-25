@@ -135,6 +135,36 @@ public sealed class ResponsesChatClientTests
     }
 
     [Theory]
+    [InlineData(29)]
+    [InlineData(601)]
+    public async Task InvalidRequestTimeoutOverrideIsRejectedBeforeHttp(int seconds)
+    {
+        var handler = Handler(Final("OK"), "application/json");
+        using var http = Http(handler);
+        var error = await Assert.ThrowsAsync<AppException>(() => Collect(new ResponsesChatClient(http, Options(), new StubCredential(), AppBuildOptions.MaxResponseCharacters, seconds)));
+        Assert.Equal(503, error.StatusCode);
+        Assert.Equal(0, handler.Calls);
+    }
+
+    [Fact]
+    public async Task BackgroundBuildTimeoutAcceptsLongerWindowButHonorsCancellation()
+    {
+        var chat = Options();
+        using var cancel = new CancellationTokenSource();
+        var handler = new StubHandler(async (_, token) =>
+        {
+            cancel.Cancel();
+            await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            return Response(Final("unexpected"), "application/json");
+        });
+        using var http = Http(handler);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Collect(new ResponsesChatClient(http, chat, new StubCredential(), AppBuildOptions.MaxResponseCharacters, 480), new([new("user", "Test cancellation")]), cancel.Token));
+        Assert.Equal(1, handler.Calls);
+        Assert.Equal(180, chat.TimeoutSeconds);
+        Assert.Equal(12000, ResponsesChatClient.MaxResponseCharacters);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task ExactPayloadAndApiKeyAuthenticationAreRequestLocal(bool streaming)
@@ -183,7 +213,51 @@ public sealed class ResponsesChatClientTests
     }
 
     [Theory]
+    [InlineData(32768)]
+    [InlineData(65536)]
+    public async Task AppBuildBudgetIsSentWithoutMutatingChatOrRetryingIncompleteResponses(int tokens)
+    {
+        var chat = Options();
+        var options = new AppBuildModelCatalog(new() { MaxOutputTokens = tokens }, chat).Resolve(null);
+        var handler = new StubHandler(async (request, token) =>
+        {
+            using var payload = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
+            Assert.Equal(tokens, payload.RootElement.GetProperty("max_output_tokens").GetInt32());
+            Assert.Equal(AppBuildModelCatalog.DefaultModel, payload.RootElement.GetProperty("model").GetString());
+            return Response(Json(new { status = "incomplete", incomplete_details = new { reason = "max_output_tokens" }, output = PrivateMarker }), "application/json");
+        });
+        using var http = Http(handler);
+        var error = await Assert.ThrowsAsync<AppException>(() => Collect(new ResponsesChatClient(http, options, new StubCredential(), AppBuildOptions.MaxResponseCharacters)));
+        Assert.Equal("output_token_limit", error.DiagnosticCode);
+        Assert.Equal(1, handler.Calls);
+        Assert.Equal(2048, chat.MaxOutputTokens);
+        Assert.DoesNotContain(PrivateMarker, error.ToString());
+    }
+
+    [Theory]
+    [InlineData(1000000, true)]
+    [InlineData(1000001, false)]
+    public async Task AstraBuildContextEnforcesOneMillionCharacterBoundaryBeforeHttp(int characters, bool accepted)
+    {
+        var options = new AppBuildModelCatalog(new(), Options()).Resolve(null);
+        var handler = new StubHandler(async (request, token) =>
+        {
+            using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
+            Assert.Equal(characters, json.RootElement.GetProperty("input")[0].GetProperty("content").GetString()!.Length);
+            Assert.Equal(32768, json.RootElement.GetProperty("max_output_tokens").GetInt32());
+            return Response(Final("OK"), "application/json");
+        });
+        using var http = Http(handler);
+        var client = new ResponsesChatClient(http, options, new StubCredential(), AppBuildOptions.MaxResponseCharacters);
+        var input = new TextChatInput([new("user", new string('x', characters))]);
+        if (accepted) Assert.Equal("OK", (await Collect(client, input))[^1].Text);
+        else Assert.Equal(400, (await Assert.ThrowsAsync<AppException>(() => Collect(client, input))).StatusCode);
+        Assert.Equal(accepted ? 1 : 0, handler.Calls);
+    }
+
+    [Theory]
     [InlineData(1, 1, 2, 1, 20 * 1024 * 1024)]
+    [InlineData(1000000, 1000000, 1000, 16, 64 * 1024 * 1024)]
     [InlineData(256000, 1000000, 1000, 16, 64 * 1024 * 1024)]
     public void InputBudgetBoundariesDoNotChangeOutputLimits(int prompt, int context, int messages, int images, int bytes)
     {
@@ -608,6 +682,98 @@ public sealed class ResponsesChatClientTests
         using (var http = Http(handler))
             Assert.Equal(new TextChatEvent("completed", "OK"), Assert.Single(await Collect(new ResponsesChatClient(http, Options(), new StubCredential()))));
         await AssertSafeFailure(body.Replace(suffix + "\n\n", "x" + suffix + "\n\n"), "text/event-stream", fragment: 4093);
+    }
+
+    [Fact]
+    public async Task BuilderAcceptsLargerCodeResponseWithoutRelaxingChatLimit()
+    {
+        var text = new string('x', 18000);
+        var body = Delta(text[..9000]) + Delta(text[9000..]) + Completion(Final(text));
+        using var chatHttp = Http(Handler(body, "text/event-stream"));
+        var error = await Assert.ThrowsAsync<AppException>(() => Collect(new ResponsesChatClient(chatHttp, Options(), new StubCredential())));
+        Assert.Equal("output_limit", error.DiagnosticCode);
+        Assert.Equal(18000, error.OutputCharacters);
+        using var buildHttp = Http(Handler(body, "text/event-stream"));
+        var events = await Collect(new ResponsesChatClient(buildHttp, Options(), new StubCredential(), AppBuildOptions.MaxResponseCharacters));
+        Assert.Equal(text, events[^1].Text);
+        Assert.Equal(12000, ResponsesChatClient.MaxResponseCharacters);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BuilderAcceptsSourceBeyondOldLimitIncludingEscapedCompletion(bool streaming)
+    {
+        var text = new string('\u00e9', 100000);
+        var body = streaming ? Delta(text) + Completion(Final(text)) : Final(text);
+        using var http = Http(Handler(body, streaming ? "text/event-stream" : "application/json"));
+        var events = await Collect(new ResponsesChatClient(http, Options(streaming), new StubCredential(), AppBuildOptions.MaxResponseCharacters));
+        Assert.Equal(text, events[^1].Text);
+        Assert.Equal(12000, ResponsesChatClient.MaxResponseCharacters);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BuildOutputLimitRemainsBoundedForStreamingAndJson(bool streaming)
+    {
+        var text = new string('x', AppBuildOptions.MaxResponseCharacters + 1);
+        using var http = Http(Handler(streaming ? Delta(text) + Completion(Final(text)) : Final(text),
+            streaming ? "text/event-stream" : "application/json"));
+        var error = await Assert.ThrowsAsync<AppException>(() => Collect(new ResponsesChatClient(http, Options(streaming), new StubCredential(), AppBuildOptions.MaxResponseCharacters)));
+        Assert.Equal("output_limit", error.DiagnosticCode);
+        Assert.Equal(text.Length, error.OutputCharacters);
+        Assert.DoesNotContain(text, error.ToString());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LargerBuildStreamsStillEnforceByteAndEventLimits(bool eventLimit)
+    {
+        var body = eventLimit
+            ? Event(new { type = "response.fixture", ignored = new string('x', 2 * 1024 * 1024) })
+            : ":" + new string('x', 8 * 1024 * 1024) + "\n\n";
+        using var http = Http(Handler(body, "text/event-stream", 4093));
+        var error = await Assert.ThrowsAsync<AppException>(() => Collect(new ResponsesChatClient(http, Options(), new StubCredential(), AppBuildOptions.MaxResponseCharacters)));
+        Assert.Equal("invalid_response", error.DiagnosticCode);
+    }
+
+    [Theory]
+    [InlineData(401)]
+    [InlineData(403)]
+    [InlineData(404)]
+    [InlineData(429)]
+    [InlineData(503)]
+    public async Task HttpFailureRetainsStatusWithoutReadingProviderBody(int status)
+    {
+        var body = new FragmentedStream(Encoding.UTF8.GetBytes(PrivateMarker), 1);
+        var handler = new StubHandler((_, _) =>
+        {
+            var response = Response(body, "application/json");
+            response.StatusCode = (HttpStatusCode)status;
+            return Task.FromResult(response);
+        });
+        using var http = Http(handler);
+        var error = await Assert.ThrowsAsync<AppException>(() => Collect(new ResponsesChatClient(http, Options(), new StubCredential())));
+        Assert.Equal("provider_http", error.DiagnosticCode);
+        Assert.Equal(status, error.UpstreamStatus);
+        Assert.Equal(0, body.Reads);
+        Assert.DoesNotContain(PrivateMarker, error.ToString());
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task IncompleteTokenBudgetHasSafeDiagnosticWithoutCommittingOutput(bool streaming)
+    {
+        var response = Json(new { status = "incomplete", incomplete_details = new { reason = "max_output_tokens" }, output = PrivateMarker });
+        using var http = Http(Handler(streaming ? "data: {\"type\":\"response.incomplete\",\"response\":" + response + "}\n\n" : response,
+            streaming ? "text/event-stream" : "application/json"));
+        var error = await Assert.ThrowsAsync<AppException>(() => Collect(new ResponsesChatClient(http, Options(streaming), new StubCredential())));
+        Assert.Equal("output_token_limit", error.DiagnosticCode);
+        Assert.DoesNotContain(PrivateMarker, error.ToString());
     }
 
     [Fact]

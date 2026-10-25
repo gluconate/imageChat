@@ -10,23 +10,56 @@ using Microsoft.AspNetCore.HttpOverrides;
 
 var createAdmin = args.Contains("--create-admin", StringComparer.Ordinal);
 var worker = args.Contains("--worker", StringComparer.Ordinal);
+var appWorker = args.Contains("--app-worker", StringComparer.Ordinal);
 var dispatch = args.Contains("--dispatch", StringComparer.Ordinal);
 var initialize = args.Contains("--initialize-storage", StringComparer.Ordinal);
 var resetAdminPassword = args.Contains("--reset-admin-password", StringComparer.Ordinal);
+var useKeyVault = args.Contains("--keyvault", StringComparer.Ordinal);
+var checkKeyVault = args.Contains("--check-keyvault", StringComparer.Ordinal);
 if (createAdmin && resetAdminPassword)
 {
     Console.Error.WriteLine("Choose either --create-admin or --reset-admin-password, not both.");
     Environment.ExitCode = 1;
     return;
 }
-var hostArgs = args.Where(arg => arg is not ("--create-admin" or "--reset-admin-password" or "--worker" or "--dispatch" or "--initialize-storage")).ToArray();
+var hostArgs = args.Where(arg => arg is not ("--create-admin" or "--reset-admin-password" or "--worker" or "--app-worker" or "--dispatch" or "--initialize-storage" or "--keyvault" or "--check-keyvault")).ToArray();
 var builder = WebApplication.CreateBuilder(hostArgs);
-// Repo-local secrets for development; environment variables always win in containers/cloud.
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false)
-    .AddJsonFile(Environment.GetEnvironmentVariable("IMAGECHAT_CONFIG_FILE") ?? "appsettings.Cloud.json", optional: true, reloadOnChange: false)
     .AddEnvironmentVariables().AddCommandLine(hostArgs);
+var mountedConfiguration = Environment.GetEnvironmentVariable("IMAGECHAT_CONFIG_FILE");
+var keyVaultUri = Environment.GetEnvironmentVariable("IMAGECHAT_KEYVAULT_SECRET_URI") ??
+    (useKeyVault || checkKeyVault ? builder.Configuration["KeyVault:ConfigurationSecretUri"] : null);
+if (!string.IsNullOrWhiteSpace(keyVaultUri))
+{
+    if (!string.IsNullOrWhiteSpace(mountedConfiguration))
+        throw new InvalidOperationException("Choose either a Key Vault secret URI or IMAGECHAT_CONFIG_FILE, not both.");
+    await SecretConfiguration.AddKeyVaultAsync(builder.Configuration, keyVaultUri, new DefaultAzureCredential());
+}
+builder.Configuration.AddJsonFile(mountedConfiguration ?? "appsettings.Cloud.json", optional: string.IsNullOrWhiteSpace(mountedConfiguration), reloadOnChange: false)
+    .AddEnvironmentVariables().AddCommandLine(hostArgs);
+if (checkKeyVault)
+{
+    if (string.IsNullOrWhiteSpace(keyVaultUri)) throw new InvalidOperationException("Configure KeyVault:ConfigurationSecretUri or IMAGECHAT_KEYVAULT_SECRET_URI before checking Key Vault.");
+    Console.WriteLine("Key Vault configuration loaded into memory. No server or model request was started.");
+    return;
+}
 var cloudMode = builder.Configuration["Storage:Provider"] == "Azure";
 AzureStorage? cloud = cloudMode ? new AzureStorage(builder.Configuration, new DefaultAzureCredential()) : null;
+var appBuildOptions = builder.Configuration.GetSection("AppBuild").Get<AppBuildOptions>() ?? new();
+if (appWorker)
+{
+    if (cloud == null || appBuildOptions.ConfigurationError() != null) throw new InvalidOperationException("App build services are not configured.");
+    var chat = builder.Configuration.GetSection("Foundry:Chat").Get<ChatModelOptions>() ?? new();
+    var buildModels = new AppBuildModelCatalog(appBuildOptions, chat);
+    using var modelHttp = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
+    using var sandboxHttp = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(60) };
+    var credential = new DefaultAzureCredential();
+    using var jobLogs = LoggerFactory.Create(logging => logging.AddJsonConsole());
+    await new AppBuildWorker(cloud, model => new ResponsesChatClient(modelHttp, buildModels.ResolveQueued(model), credential, AppBuildOptions.MaxResponseCharacters, appBuildOptions.ModelTimeoutSeconds),
+        new AzureBuildSandbox(cloud, credential, sandboxHttp, appBuildOptions), appBuildOptions,
+        jobLogs.CreateLogger<AppBuildWorker>()).ProcessOneAsync(CancellationToken.None);
+    return;
+}
 if (initialize)
 {
     if (cloud == null) throw new InvalidOperationException("Azure storage is required for initialization.");
@@ -37,7 +70,11 @@ if (worker || dispatch)
 {
     if (cloud == null) throw new InvalidOperationException("Azure storage is required for jobs.");
     var cloudStore = new AzureChatStore(cloud);
-    if (dispatch) cloudStore.DispatchPendingJobs();
+    if (dispatch)
+    {
+        cloudStore.DispatchPendingJobs();
+        if (appBuildOptions.Enabled) new AppProjectStore(cloud).Recover();
+    }
     else
     {
         using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
@@ -76,6 +113,9 @@ builder.Services.AddHttpClient<IImageGenerator, FoundryClient>(http => http.Time
 builder.Services.AddSingleton(services => new ChatStore(services.GetRequiredService<AppPaths>().DataDirectory));
 builder.Services.AddSingleton<IChatStore>(services => cloud == null ? services.GetRequiredService<ChatStore>() : new AzureChatStore(cloud));
 builder.Services.AddSingleton<ChatOperations>();
+builder.Services.AddSingleton(appBuildOptions);
+builder.Services.AddSingleton<AppBuildModelCatalog>();
+if (cloud != null) builder.Services.AddSingleton(new AppProjectStore(cloud));
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = InputRules.MaxImageBytes + 1024 * 1024);
 builder.Services.Configure<FormOptions>(f =>
 {
@@ -188,7 +228,8 @@ app.Use(async (context, next) =>
 {
     var path = context.Request.Path.Value?.ToLowerInvariant() ?? "/";
     var publicPath = path is "/login" or "/login.html" or "/login.js" or "/portal.css" or "/app.css" or "/app.js" or "/admin.js" or "/healthz" or "/api/auth/session" or "/api/auth/login";
-    if (!publicPath && context.User.Identity?.IsAuthenticated != true)
+    var previewFile = HttpMethods.IsGet(context.Request.Method) && context.GetEndpoint()?.Metadata.GetMetadata<WebsitePreview.PublicAccess>() != null;
+    if (!publicPath && !previewFile && context.User.Identity?.IsAuthenticated != true)
     {
         await context.ChallengeAsync();
         return;
@@ -248,6 +289,7 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapAccountEndpoints();
 app.MapTextChat();
+app.MapAppBuilds();
 app.MapGet("/login", (IWebHostEnvironment env) => Results.File(Path.Combine(env.WebRootPath, "login.html"), "text/html; charset=utf-8")).AllowAnonymous();
 app.MapGet("/admin", (IWebHostEnvironment env) => Results.File(Path.Combine(env.WebRootPath, "admin.html"), "text/html; charset=utf-8"))
     .RequireAuthorization(policy => policy.RequireRole("admin"));

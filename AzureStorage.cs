@@ -13,6 +13,7 @@ public sealed class AzureStorage
     internal BlobContainerClient Work { get; }
     internal BlobContainerClient Keys { get; }
     internal QueueClient Queue { get; }
+    internal QueueClient BuildQueue { get; }
 
     public AzureStorage(IConfiguration configuration, TokenCredential credential)
     {
@@ -28,6 +29,7 @@ public sealed class AzureStorage
             Work = new BlobContainerClient(connection, "work" + suffix);
             Keys = new BlobContainerClient(connection, "keys" + suffix);
             Queue = new QueueClient(connection, "generation" + suffix, queueOptions);
+            BuildQueue = new QueueClient(connection, "appbuilds" + suffix, queueOptions);
         }
         else
         {
@@ -38,6 +40,7 @@ public sealed class AzureStorage
             Work = new BlobContainerClient(new Uri($"https://{account}.blob.core.windows.net/work{suffix}"), credential);
             Keys = new BlobContainerClient(new Uri($"https://{account}.blob.core.windows.net/keys{suffix}"), credential);
             Queue = new QueueClient(new Uri($"https://{account}.queue.core.windows.net/generation{suffix}"), credential, queueOptions);
+            BuildQueue = new QueueClient(new Uri($"https://{account}.queue.core.windows.net/appbuilds{suffix}"), credential, queueOptions);
         }
     }
 
@@ -48,6 +51,7 @@ public sealed class AzureStorage
         Work.CreateIfNotExists();
         Keys.CreateIfNotExists();
         Queue.CreateIfNotExists();
+        BuildQueue.CreateIfNotExists();
         try { Table.AddEntity(new TableEntity("accounts", "version") { ["Revision"] = Guid.NewGuid().ToString("N"), ["Count"] = 0 }); }
         catch (RequestFailedException error) when (error.Status == 409) { }
     }
