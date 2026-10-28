@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Public Key Vault version identifier in deployment documentation, not a credential"
+condition = "AND"
+paths = ['''(^|/)infra/README\.md$''']
+regexTarget = "secret"
+regexes = ['''^81ebd79e934240d08c706bb9ce5290d7$''']

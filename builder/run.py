@@ -95,6 +95,10 @@ def build(payload):
                 archive.write(output, 'app-debug.apk')
                 for fixed in ('settings.gradle', 'build.gradle', 'app/build.gradle', 'app/src/main/AndroidManifest.xml'):
                     archive.write(project / fixed, 'source/' + fixed)
+                for resource_file in pathlib.Path('/opt/templates/android/app/src/main/res').rglob('*.xml'):
+                    relative = resource_file.relative_to('/opt/templates/android').as_posix()
+                    if relative.lower() not in paths:
+                        archive.write(project / relative, 'source/' + relative)
                 archive.writestr('source/README.txt', 'Build with JDK 17, Gradle 8.11.1, Android SDK 35: gradle :app:assembleDebug\nDebug APK only; not signed for app-store distribution.\n')
             else:
                 archive.writestr('source/package.json', json.dumps({'private': True, 'scripts': {'build': 'vite build --base=./', 'dev': 'vite'}, 'devDependencies': {'vite': '6.4.1'}}))

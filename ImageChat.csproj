@@ -15,8 +15,8 @@
     <PackageReference Include="Azure.Storage.Queues" Version="12.27.1" />
     <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.8" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
-    <Compile Remove="tests\**" />
-    <Content Remove="tests\**;data\**;.cache\**;appsettings.Local.json" />
-    <None Remove="data\**;.cache\**;appsettings.Local.json" />
+    <Compile Remove="tests\**;vm-portal\**" />
+    <Content Remove="tests\**;vm-portal\**;data\**;.cache\**;appsettings.Local.json" />
+    <None Remove="vm-portal\**;data\**;.cache\**;appsettings.Local.json" />
   </ItemGroup>
 </Project>

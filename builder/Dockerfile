@@ -11,6 +11,7 @@ RUN mkdir /opt/web && cd /opt/web && npm install --save-exact vite@6.4.1 --no-au
 COPY settings.gradle build.gradle /opt/templates/android/
 COPY app.gradle /opt/templates/android/app/build.gradle
 COPY AndroidManifest.xml /opt/templates/android/app/src/main/AndroidManifest.xml
+COPY res/ /opt/templates/android/app/src/main/res/
 RUN mkdir -p /opt/templates/android/app/src/main/java/com/frame/generated && printf 'package com.frame.generated; public class MainActivity extends android.app.Activity {}' > /opt/templates/android/app/src/main/java/com/frame/generated/MainActivity.java && cd /opt/templates/android && gradle --no-daemon --max-workers=1 -Dorg.gradle.jvmargs=-Xmx768m :app:assembleDebug && rm -rf app/build .gradle && chmod -R a+rX /opt/gradle-cache /opt/android
 RUN useradd --uid 10001 --create-home builder
 COPY run.py /opt/runner.py

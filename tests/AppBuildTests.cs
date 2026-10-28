@@ -155,8 +155,30 @@ public sealed class AppBuildTests
     public void AndroidCannotModifyPermissionsOrBuildScripts()
     {
         AppBuildRules.Path("app/src/main/java/com/frame/generated/MainActivity.java", "android");
+        AppBuildRules.Path("app/src/main/res/values/strings.xml", "android");
+        AppBuildRules.Path("app/src/main/res/drawable/ic_launcher_foreground.xml", "android");
+        AppBuildRules.Path("app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml", "android");
+        Assert.Throws<AppException>(() => AppBuildRules.Path("app/src/main/res/drawable/icon.png", "android"));
         Assert.Throws<AppException>(() => AppBuildRules.Path("app/build.gradle", "android"));
         Assert.Throws<AppException>(() => AppBuildRules.Path("app/src/main/AndroidManifest.xml", "android"));
+    }
+
+    [Fact]
+    public void AndroidFollowupPreservesCustomNameAndIcon()
+    {
+        var branding = new List<ProjectFile>
+        {
+            new("app/src/main/java/com/frame/generated/MainActivity.java", "original"),
+            new("app/src/main/res/values/strings.xml", "<resources><string name=\"app_name\">Orbit &amp; Notes</string></resources>"),
+            new("app/src/main/res/drawable/ic_launcher_foreground.xml", "<vector />"),
+            new("app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml", "<adaptive-icon />")
+        };
+        var updated = AppBuildRules.Apply("android", branding, new("Update activity", [new(branding[0].Path, "updated")]));
+        Assert.All(branding.Skip(1), file => Assert.Contains(file, updated));
+        var renamed = AppBuildRules.Apply("android", updated, new("Rename app", [new(branding[1].Path, "<resources><string name=\"app_name\">My Notes</string></resources>")]));
+        Assert.Equal(4, renamed.Count);
+        Assert.Contains("My Notes", renamed.Single(file => file.Path == branding[1].Path).Content);
+        Assert.Contains(branding[2], renamed);
     }
 
     [Theory]

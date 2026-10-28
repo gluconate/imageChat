@@ -7,12 +7,18 @@
 - Resource group: `rg-imagechat-serverless`, East US.
 - Website: https://imagechat.lemonglacier-70bb8f6c.eastus.azurecontainerapps.io/login
 - Storage: `azst63py4jpyygbgg`.
-- Registry: `azcr63py4jpyygbgg`; application image tag: `astra-budget-20260921182504` (working-tree release, deployed September 21, 2026). Builder image remains `appbuild-20260919232254`.
-- App projects: https://imagechat.lemonglacier-70bb8f6c.eastus.azurecontainerapps.io/apps ; ready revision `imagechat--0000012`.
+- Registry: `azcr63py4jpyygbgg`; web image tag: `same-tab-20261028110720` (navigation-only update, October 28, 2026). App-generation worker and compiler images use `android-branding-20261027230412` (October 27, 2026). Image-generation worker and dispatcher remain `astra-budget-20260921182504`.
+- App projects: https://imagechat.lemonglacier-70bb8f6c.eastus.azurecontainerapps.io/apps ; ready revision `imagechat--0000014`.
 - Key Vault: `azkv63py4jpyygbgg`.
 - Configuration secret version: `81ebd79e934240d08c706bb9ce5290d7`, with the rotated `embedding-0483-resource` key for FLUX, MAI and `Foundry:Chat`; GPT-image and Astra credentials are unchanged.
 
 There are no VMs, managed disks, Azure Files mounts, or Caddy containers in this deployment. The root Dockerfile and compose.yaml remain for optional local use.
+
+Both **Generate app** and **Chat & images** now use ordinary same-tab navigation in both portals. The container rollout changed only the chat page HTML; its runtime settings and workers are unchanged. The VM received an atomic HTML update with a backup under `/var/backups`, without restarting its service. Reload already-open pages to pick up the change. Switching pages does not promise to preserve unsent drafts.
+
+The login page now offers **Continue to VM portal**, an explicit same-tab link to https://framevmaxgy6k6rw7lwe.eastus.cloudapp.azure.com/login. It does not redirect automatically, transfer credentials, or share accounts/history. The independent VM project is documented in [vm-portal/README.md](../vm-portal/README.md). This web-only image overlays the updated login HTML onto the prior production image; runtime code, workers, secret references, environment and ingress were preserved. Desktop/mobile link visibility, navigation, live login and HTTPS health were verified. Include the current login source in the next full image build to retain the link.
+
+The Android-branding release updates only `imagechat-appbuilder` (application image and compiler image reference) and `imagechat-sandbox` (compiler image). The web app, other jobs, identities, secrets, triggers and storage were preserved. A full-template what-if exposed unrelated identity/default-field drift, so that template was not applied. Both portals now support [custom Android names and launcher icons](../builder/README.md#android-name-and-icon). Real default/custom container APKs and native VM APKs passed compiled label/icon and source ZIP checks; 30 focused container unit tests and 8 VM tests passed. The 28 Azurite-dependent tests selected by the container filter were skipped because the emulator was not running. No paid model calls or user-build retries were performed.
 
 Text chat and existing image models retain their prior configuration. The Generate app mode adds private Website and Android projects, follow-up source reuse, build history and downloadable assets. Website bundles and Android debug APKs were compiled in the real sandbox; a model-generated website and follow-up completed through the cloud queue and their artifacts were downloaded. These live checks incurred model/build charges. Desktop/mobile project screens were checked using mocked authenticated responses; those UI checks are not a signed-in production browser test. See [build targets, limits and security boundaries](../builder/README.md).
 

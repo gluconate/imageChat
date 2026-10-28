@@ -66,6 +66,14 @@ Older failures cannot be retroactively diagnosed from their generic error. The p
 
 Generated applications need user review and testing. Compilation is not proof that every requested feature is correct or that the app is safe to distribute. Test an APK in an emulator before installing on a personal device. ZIP downloads can contain active JavaScript; built-in website previews execute only in an opaque-origin sandbox with restricted capabilities, never with the portal's authenticated browser origin.
 
+### Android name and icon
+
+Describe the desired name and launcher icon in the build request, for example: "Name it Orbit Notes and use a purple diamond launcher icon." New Android projects are instructed to generate app-specific branding; follow-ups preserve it unless a change is requested. Existing projects can receive the same request as a follow-up. Download and install the newly built APK; previously generated APK files are unchanged.
+
+The fixed manifest references `@string/app_name` in `app/src/main/res/values/strings.xml` and `@mipmap/ic_launcher` for both normal and round launcher icons. The adaptive icon lives in `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml`, with an Android vector foreground in `app/src/main/res/drawable/ic_launcher_foreground.xml`. Generated XML can customize these resources without changing permissions, Gradle, package ID or signing. Binary PNG/SVG launcher assets are not supported by the source-file contract; image references can guide the generated vector design.
+
+Projects that omit branding still compile with a default name and visible Frame icon. Source ZIPs contain those fallback resources as well as custom resources, without duplicate entries. Both native and container compilers were verified with default and customized fixtures, including compiled APK label/icon inspection and complete source archives. These checks do not call a model.
+
 ## Cost controls
 
 Azure Container Apps **Consumption Jobs** are used instead of custom Dynamic Sessions. Custom Dynamic Sessions use dedicated E16 capacity and are generally a poor fit for low traffic. These jobs have no ready-container pool or idle build instances. Cold starts are expected.

@@ -285,5 +285,9 @@ public sealed class AppBuildWorker(AzureStorage storage, Func<string?, ITextChat
             "Only platform Android APIs, no AndroidX or external dependencies. Prefer programmatic UI in Java. " +
             "Allowed files: Java in app/src/main/java/com/frame/generated/ and XML in app/src/main/res/. " +
             "Manifest, Gradle and signing are provided by the platform and cannot be changed. INTERNET permission is provided. " +
+            "For each new app, provide app-specific branding: app/src/main/res/values/strings.xml defining app_name (use the requested name or infer a concise name), " +
+            "app/src/main/res/drawable/ic_launcher_foreground.xml as a distinctive Android vector drawable, and app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml as an adaptive-icon with background and foreground layers. " +
+            "The fixed manifest references @string/app_name and @mipmap/ic_launcher for normal and round icons. Keep the foreground inside the central 66x66 area of a 108x108 viewport. " +
+            "Escape Android string/XML special characters correctly; never duplicate app_name in another values file. Use XML resources, not PNG/SVG files or emoji as icons. Preserve branding on follow-ups unless a change is requested. " +
             "Use SharedPreferences for local persistence. Deliver a functional app with accessible, scrollable layouts.");
 }

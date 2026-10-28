@@ -12,3 +12,16 @@ appsettings.Local.json
 .env.*
 *.user
 *.log
+__pycache__/
+*.py[cod]
+appsettings.Cloud.json
+.android-signing/
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.db
+*.db-shm
+*.db-wal
+users.json
+**/keys/key-*.xml

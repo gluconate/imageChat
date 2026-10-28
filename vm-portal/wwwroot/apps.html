@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Frame / App projects</title>
+  <link rel="stylesheet" href="app.css"><link rel="stylesheet" href="apps.css">
+  <script src="apps.js" defer></script>
+</head>
+<body class="projects-page">
+  <svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 8a8 8 0 1 0 0 8M20 3v5h-5"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></symbol>
+    <symbol id="i-attach" viewBox="0 0 24 24"><path d="m8 13 7-7a3 3 0 0 1 4 4L9 20a5 5 0 0 1-7-7L13 2m-8 14 10-10"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/></symbol>
+  </defs></svg>
+  <header class="project-topbar"><a class="project-brand" href="/">Frame <span>/ studio</span></a><nav class="studio-nav" aria-label="Studio navigation"><a href="/">Chat &amp; images</a><a href="/apps" aria-current="page">Generate app</a></nav><span id="project-account"></span></header>
+  <div id="project-error" class="project-notice" role="alert" hidden></div>
+  <div class="projects-layout">
+    <aside class="project-sidebar" aria-label="Projects">
+      <div class="project-heading"><h1>App projects</h1><button id="project-refresh" class="icon-button" title="Refresh projects" aria-label="Refresh projects"><svg class="icon"><use href="#i-refresh"/></svg></button></div>
+      <form id="new-project-form">
+        <label for="project-name">Project name</label><input id="project-name" maxlength="100" required autocomplete="off" placeholder="My next app">
+        <label for="project-target">Build target</label><select id="project-target"><option value="web">Website</option><option value="android">Android debug APK</option><option value="windows">Windows desktop software (x64)</option></select>
+        <button id="project-create" type="submit" class="primary-button" disabled>New project</button>
+      </form>
+      <ul id="projects-list" class="project-list"></ul><p id="projects-empty">Loading projects...</p>
+    </aside>
+    <main class="project-main">
+      <div class="project-heading"><div><p id="project-target-label" class="project-overline">BUILD WORKSPACE</p><h2 id="project-title">Select a project</h2></div><button id="project-delete" class="icon-button" aria-label="Delete project and assets" title="Delete project and assets" disabled><svg class="icon"><use href="#i-trash"/></svg></button></div>
+      <p id="project-readiness" role="status">Checking build service...</p>
+      <p id="project-quota" class="project-overline" role="status">Checking app quota...</p>
+      <p id="project-references" class="build-summary" hidden></p>
+      <nav class="project-tabs" aria-label="Project views"><button id="builds-tab" type="button" aria-pressed="true">Conversation</button><button id="assets-tab" type="button" aria-pressed="false">Assets <span id="asset-count">0</span></button></nav>
+      <section id="builds-panel" aria-label="Project conversation"><ol id="project-builds" class="build-list"></ol><p id="builds-empty">No messages yet.</p></section>
+      <section id="assets-panel" aria-label="Downloadable assets" hidden><ul id="project-assets" class="asset-list"></ul><p id="assets-empty">No published assets yet.</p></section>
+      <form id="project-build-form" class="project-composer">
+        <div class="project-model-control"><label for="request-mode">Request mode</label><select id="request-mode"><option value="build">Build assets</option><option value="question">Ask AI (no assets)</option></select></div>
+        <div class="project-model-control"><label for="build-model">Model</label><select id="build-model" disabled><option value="gpt-6-astra" selected>gpt-6-astra</option></select></div>
+        <label for="build-prompt">Message</label><textarea id="build-prompt" rows="4" maxlength="8000" placeholder="Create an app, or describe a change to this project..." aria-autocomplete="list" aria-controls="project-mentions" required disabled></textarea>
+        <ul id="project-mentions" class="mention-list" role="listbox" aria-label="Project suggestions" hidden></ul>
+        <ul id="message-references" class="mention-references" aria-label="Referenced projects in this message"></ul>
+        <p id="mention-status" class="project-overline" role="status" hidden></p>
+        <div id="build-image-preview" class="build-image-preview" hidden><img id="build-image-thumbnail" alt="Reference image preview"><span id="build-image-name"></span><button id="build-image-remove" type="button" class="icon-button" title="Remove reference image" aria-label="Remove reference image"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+        <div class="build-attachment-control"><input id="build-image-input" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" hidden aria-label="Reference image" disabled><button id="build-image-add" type="button" class="secondary-button" disabled><svg class="icon" aria-hidden="true"><use href="#i-attach"/></svg>Add image</button><span id="build-image-limit">PNG / JPEG, up to 20 MB</span></div>
+        <div class="project-submit"><span id="build-status" role="status"></span><button id="build-submit" class="primary-button" type="submit" disabled>Generate build</button></div>
+      </form>
+    </main>
+  </div>
+  <dialog id="asset-share" class="asset-share" aria-labelledby="share-title">
+    <div class="project-heading"><h2 id="share-title">Share asset</h2><button id="share-close" type="button" class="icon-button" title="Close sharing" aria-label="Close sharing"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <p>Anyone with this link can download this file for seven days. ZIP downloads may include source code. Keep private assets unshared.</p>
+    <p id="share-status" role="status"></p><p id="share-error" class="build-error" role="alert" hidden></p>
+    <div id="share-link-field" hidden><label for="share-url">Anonymous asset link</label><input id="share-url" type="url" readonly autocomplete="off" spellcheck="false"><button id="share-copy" type="button" class="secondary-button">Copy link</button></div>
+    <div class="share-actions"><button id="share-create" type="button" class="primary-button">Create public link</button><button id="share-revoke" type="button" class="secondary-button" disabled>Revoke link</button></div>
+  </dialog>
+  <dialog id="website-preview" class="website-preview" aria-labelledby="preview-title">
+    <div class="preview-toolbar"><div><h2 id="preview-title">Website preview</h2><p id="preview-status" role="status"></p></div><div class="preview-actions"><button id="preview-reload" type="button" class="icon-button" title="Reload preview" aria-label="Reload preview"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg></button><button id="preview-close" type="button" class="secondary-button">Close</button></div></div>
+    <iframe id="website-frame" title="Generated website preview" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+  </dialog>
+</body>
+</html>

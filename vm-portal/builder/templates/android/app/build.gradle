@@ -1,0 +1,33 @@
+plugins { id 'com.android.application' }
+def identityFile = rootProject.file('android-app.json')
+def identity = identityFile.exists() ? new groovy.json.JsonSlurper().parse(identityFile) : [:]
+if (!(identity instanceof Map) || identity.keySet().any { !(it in ['applicationId', 'apkFileName', 'xposedApi']) }) {
+    throw new GradleException('Invalid android-app.json fields')
+}
+def requestedApplicationId = identity.containsKey('applicationId') ? identity.applicationId : 'com.frame.generated'
+def requestedApkFileName = identity.containsKey('apkFileName') ? identity.apkFileName : 'app-debug.apk'
+def xposedApi = identity.containsKey('xposedApi') ? identity.xposedApi : false
+def allocatedVersion = providers.gradleProperty('frameVersionCode').orElse('1').get()
+if (!(allocatedVersion ==~ /[0-9]{1,10}/) || allocatedVersion.toLong() < 1 || allocatedVersion.toLong() > 2100000000) {
+    throw new GradleException('Invalid framework version code')
+}
+if (!(xposedApi instanceof Boolean)) { throw new GradleException('xposedApi must be boolean') }
+if (!(requestedApplicationId instanceof String) || requestedApplicationId.length() > 150 || !(requestedApplicationId ==~ /[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+/)) {
+    throw new GradleException('Invalid Android application ID')
+}
+if (!(requestedApkFileName instanceof String) || !(requestedApkFileName ==~ /[A-Za-z0-9][A-Za-z0-9_-]{0,63}\.apk/) || requestedApkFileName ==~ /(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\.apk/) {
+    throw new GradleException('Invalid APK filename')
+}
+android {
+    namespace 'com.frame.generated'
+    compileSdk 35
+    defaultConfig { applicationId requestedApplicationId; minSdk 26; targetSdk 35; versionCode allocatedVersion.toInteger(); versionName '1.0.' + allocatedVersion }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    buildTypes { debug { debuggable true } }
+}
+android.applicationVariants.all { variant ->
+    variant.outputs.all { output -> output.outputFileName = requestedApkFileName }
+}
+dependencies {
+    if (xposedApi) { compileOnly files(rootProject.file('libs/xposed-api-82.jar')) }
+}

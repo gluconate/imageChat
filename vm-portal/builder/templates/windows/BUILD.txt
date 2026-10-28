@@ -1,0 +1,17 @@
+Windows x64 desktop software
+
+Extract the entire download before opening app/Software.exe. Keep the assets
+directory beside the executable when present. The .NET runtime is bundled.
+Windows 10/11 x64 is required. There is no installer or code-signing certificate.
+
+Review the source before running generated software. Compilation is not a
+functional or security review. The Linux build host does not run the Windows UI.
+Do not grant administrator privileges to this application.
+
+To rebuild from source, install the .NET 10 SDK and run in the source directory:
+  dotnet restore Software.csproj --source https://api.nuget.org/v3/index.json
+  dotnet publish Software.csproj -c Release --no-restore -o publish
+
+Restore downloads Microsoft reference/runtime packs. No third-party packages
+are used. The packaged NuGet.Config intentionally disables feeds for offline
+VM builds; the explicit restore source above enables rebuilding on your machine.

@@ -1,0 +1,10 @@
+bin/
+obj/
+**/bin/
+**/obj/
+.cache/
+data/
+appsettings.Local.json
+*.log
+__pycache__/
+*.pyc
