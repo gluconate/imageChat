@@ -66,7 +66,7 @@ public static class TextChatContext
                     turn.Add(new(assistant, "user", GeneratedImageReference, true));
                 else truncated = true;
             }
-            else if (assistant.Model == ChatModelOptions.ModelId)
+            else if (ChatModelOptions.IsTextModel(assistant.Model))
                 turn.Add(new(assistant, "assistant", assistant.Text, false));
             else if (user.ImageUrl is null)
             {

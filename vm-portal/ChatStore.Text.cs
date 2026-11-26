@@ -40,11 +40,12 @@ public sealed partial class ChatStore
         command.Transaction = transaction;
         command.CommandText = """
             SELECT text,status FROM messages WHERE id=$id AND chat_id=$chat AND role='assistant'
-                AND model=$model AND size='text' AND quality='text' AND image IS NULL;
+                AND model IN ($model,$legacyModel) AND size='text' AND quality='text' AND image IS NULL;
             """;
         command.Parameters.AddWithValue("$id", messageId);
         command.Parameters.AddWithValue("$chat", chatId);
         command.Parameters.AddWithValue("$model", ChatModelOptions.ModelId);
+        command.Parameters.AddWithValue("$legacyModel", ChatModelOptions.LegacyModelId);
         string saved;
         using (var reader = command.ExecuteReader())
         {

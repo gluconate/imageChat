@@ -16,7 +16,7 @@ public sealed class AppBuildOptions
     public int MaxOutputTokens { get; set; } = 32768;
     public int ModelTimeoutSeconds { get; set; } = 480;
     public int AstraMaxContextCharacters { get; set; } = 1000000;
-    public string[] Models { get; set; } = [AppBuildModelCatalog.DefaultModel, ChatModelOptions.ModelId];
+    public string[] Models { get; set; } = [AppBuildModelCatalog.DefaultModel, "gpt-6-astra"];
     public string[] UnavailableModels { get; set; } = [];
     public Dictionary<string, ChatModelOptions> ModelConnections { get; set; } = new(StringComparer.Ordinal);
     internal string? OutputConfigurationError() => MaxOutputTokens is < 1024 or > 65536

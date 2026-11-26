@@ -19,10 +19,12 @@ Independent native Linux VM deployment. This project is a maintained fork of the
 - Separate VNet, subnet, NIC, NSG, static public IP, 64 GiB OS disk and 128 GiB persistent data disk.
 - Compute price checked at provisioning: USD 0.0832/hour, approximately USD 60.74/730-hour month. Disks, IP, network, AKV and model usage are additional. Stopping inside Linux does not deallocate compute.
 - New system-assigned identity: `64f4b2a1-0ba7-48c0-aa68-48f3c521f2ae`. Its application role is Key Vault Secrets User scoped only to `azkv63py4jpyygbgg/secrets/foundryconfig`.
-- The pinned secret version is `81ebd79e934240d08c706bb9ce5290d7`. Its URI is nonsecret; secret contents are loaded into memory, never packaged with this project.
+- The deployment script defaults to secret version `9e7f84bf215641038f99799319a51ab8` for the updated Sol and Astra endpoints. Existing deployments must update their pinned URI and restart; source changes alone do not rotate the running VM configuration. Its URI is nonsecret; secret contents are loaded into memory, never packaged with this project.
 - Ports 80/443 are public for HTTPS and ACME. SSH is restricted to the operator IPv4 `/32` recorded at deployment. Update that NSG rule when the operator address changes, never to `0.0.0.0/0`.
 
 The original Container Apps deployment and its data are unchanged. Accounts, cookies, chats, build history and artifacts are not migrated or shared. Resource-group deletion would still affect both deployments because they share the requested resource group.
+
+The November 22 model update is deployed as `20261122044121-models`, replacing the October release's Astra default and old secret pin. Chat and new app builds/retries default to `gpt-6.1-sol`; Astra remains selectable. Live Responses checks on the VM passed for chat Sol, build Sol and build Astra using its managed identity and the updated endpoint `https://parths1229-0146-resource.services.ai.azure.com/openai/v1/responses`. The update preserved native build tools, accounts and application data; it did not generate or compile a new app. The previous application release and a root-only environment backup are retained for rollback. Existing open browser tabs must reload to pick up the new defaults.
 
 ## First administrator
 
@@ -38,8 +40,10 @@ The initial deployment pinned SSH host trust in the operator workspace at `.cach
 
 ## Capabilities and limits
 
+The VM opens **Generate app** (`/apps`) from `/` and after sign-in. **Chat & Images** is at `/chat`; the old `/index.html` URL redirects there. In **Administration → Accounts**, use **Allow Chat & Images** when creating or editing a user. Access is on by default for existing and new accounts. Turning it off hides the navigation link and blocks the page, chat history and generation, image generation and image downloads on the next request, without signing the user out or removing their data. Generate app, including project images, stays available.
+
 - Text/image chat, persistent history, account administration and image downloads.
-- Website, native Java Android, and Windows x64 desktop software generation, default Astra with Sol selectable, image-guided requests, FIFO follow-ups, retries and cancellation.
+- Website, native Java Android, and Windows x64 desktop software generation, default `gpt-6.1-sol` with Astra selectable, image-guided requests, FIFO follow-ups, retries and cancellation.
 - ZIP source/build downloads, direct debug APK downloads, individual asset deletion and project deletion.
 - Custom Android app names and adaptive launcher icons through build requests, for example "Name it Orbit Notes and use a purple diamond icon." Branding uses `res/values/strings.xml` (`app_name`), `res/mipmap-anydpi-v26/ic_launcher.xml` and `res/drawable/ic_launcher_foreground.xml`. Installed application IDs and APK filenames are customizable through validated `android-app.json` metadata. Custom manifests can declare permissions and components; Gradle scripts, signing and the compiler environment remain controlled. Only XML/vector icon resources are supported, not binary PNG/SVG source assets. Missing branding uses a default name and visible Frame icon; all required fallback resources are included in source ZIPs. Request a branding follow-up and download a new APK to update an existing project.
 - Built-in static website hosting through encrypted 15-minute preview links, matching the original portal. Open a fresh preview from Assets after expiration. Deleting the asset/project revokes access.
@@ -209,6 +213,8 @@ sudo bash /opt/frame-vm/current/ops/rollback.sh
 ```
 
 Ubuntu unattended security updates and Azure platform patching are enabled. .NET was installed separately: run `update-runtime.sh` during maintenance to install the latest .NET 10 patch and restart the portal. Update pinned compiler versions/caches deliberately and rerun verification. Rollback restores the prior application symlink, **not** databases/schema or separately installed compiler/helper versions; review compatibility before rolling back across future schema/toolchain changes.
+
+Releases predating the Chat & Images permission cannot read an account file containing that setting. Clear all Chat & Images restrictions in the current release before rolling back to one of those releases, or follow the documented backup and restore procedure with a compatible account snapshot. Rolling back that far does not enforce the permission.
 
 Back up while users are idle; the script stops/restarts the portal for a consistent copy and interrupts active builds:
 

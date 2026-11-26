@@ -13,7 +13,7 @@ public static class TextChatEndpoints
 {
     public static object Status(ChatModelOptions options) => new
     {
-        id = ChatModelOptions.ModelId, label = "GPT-5.6-sol", mode = "chat",
+        id = ChatModelOptions.ModelId, label = "GPT-6.1-sol", mode = "chat",
         configured = options.ConfigurationError() == null, deployment = options.Deployment,
         authMode = options.AuthMode, streaming = options.Streaming, supportsImages = options.SupportsImages,
         maxPromptCharacters = options.MaxPromptCharacters, maxContextCharacters = options.MaxContextCharacters,

@@ -14,5 +14,6 @@
     <Compile Remove="tests/**" />
     <Content Remove="tests/**;data/**;.cache/**;appsettings.Local.json;infra/**;ops/**;builder/**" />
     <None Remove="data/**;.cache/**;appsettings.Local.json" />
+    <Content Include="Pages/chat.html" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

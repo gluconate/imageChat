@@ -10,10 +10,12 @@ namespace ImageChat;
 
 public sealed class ChatModelOptions
 {
-    public const string ModelId = "gpt-5.6-sol";
+    public const string ModelId = "gpt-6.1-sol";
+    public const string LegacyModelId = "gpt-5.6-sol";
+    public static bool IsTextModel(string? model) => model is ModelId or LegacyModelId;
     private const string ResponsesPath = "/openai/v1/responses";
 
-    public string Endpoint { get; set; } = "https://embedding-0483-resource.services.ai.azure.com/openai/v1/responses";
+    public string Endpoint { get; set; } = "https://parths1229-0146-resource.services.ai.azure.com/openai/v1/responses";
     public string Deployment { get; set; } = ModelId;
     public string AuthMode { get; set; } = "ApiKey";
     public string ApiKey { get; set; } = "";

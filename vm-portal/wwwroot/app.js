@@ -13,7 +13,7 @@
   const GPT_MODEL = "gpt-image-2";
   const MAI_MODEL = "mai-image-2.5-flash";
   const FLUX_MODEL = "flux.2-pro";
-  const CHAT_MODEL = "gpt-5.6-sol";
+  const CHAT_MODEL = "gpt-6.1-sol";
   const REASONING_EFFORTS = new Map([
     ["default", "Model default"], ["none", "None"], ["minimal", "Minimal"],
     ["low", "Low"], ["medium", "Medium"], ["high", "High"],
@@ -78,7 +78,7 @@
   const promptLimit = (session) => textMode(session)
     ? state.status?.chatModel?.maxPromptCharacters ?? DEFAULT_CHAT_PROMPT_CHARS : MAX_IMAGE_PROMPT_CHARS;
   const selectedModelId = (session) => textMode(session) ? CHAT_MODEL : session.draft.model;
-  const textMessage = (message) => message?.model === CHAT_MODEL;
+  const textMessage = (message) => message?.model === CHAT_MODEL || message?.model === "gpt-5.6-sol";
   const turnMode = (session) => session.request?.mode ||
     (textMessage([...session.chat?.messages || []].reverse().find((message) => message.role === "assistant")) ? "chat" : "images");
 
@@ -104,7 +104,8 @@
   }
 
   function modelLabel(id) {
-    if (id === CHAT_MODEL) return "GPT-5.6-sol";
+    if (id === CHAT_MODEL) return "GPT-6.1-sol";
+    if (id === "gpt-5.6-sol") return "GPT-5.6-sol";
     return MODEL_DEFAULTS.get(id)?.label || (text(id) && !/^gpt$/i.test(id.trim()) ? id : "Legacy / unknown model");
   }
 
@@ -191,7 +192,7 @@
     $("prompt-count").textContent = `${draft.prompt.length.toLocaleString()} / ${promptLimit(session).toLocaleString()} characters`;
     $("prompt-count").classList.toggle("over-limit", draft.prompt.length > promptLimit(session));
     $("prompt").setAttribute("aria-invalid", String(Boolean(inputError(session))));
-    $("prompt-label").textContent = chat ? "Message GPT-5.6-sol" : "Describe the image you want to create";
+    $("prompt-label").textContent = chat ? "Message GPT-6.1-sol" : "Describe the image you want to create";
     $("prompt").placeholder = chat ? "Ask a question, explore an idea, or describe an attached image…" : "Describe something only you can imagine…";
     $("composer-input-help").textContent = `${canAttach(session) ? "Drop or paste one image" : "Text only"} · Enter to send · Shift + Enter for a new line`;
     if (chat) {
@@ -199,7 +200,7 @@
       $("chat-input-help").textContent = canAttach(session) ? "Text + one PNG / JPEG · up to 20 MB" : "Text only on this backend";
       const budgets = `App context budgets: up to ${(capability?.maxContextCharacters ?? 256000).toLocaleString()} characters, ${(capability?.maxContextMessages ?? 200).toLocaleString()} messages${canAttach(session) ? ` and ${(capability?.maxContextImages ?? 8).toLocaleString()} images (${((capability?.maxContextImageBytes ?? 33554432) / (1024 * 1024)).toLocaleString(undefined, { maximumFractionDigits: 2 })} MB total image data)` : ""}. These are app budgets, not the model’s token limit.${canAttach(session) ? " Prior images are included automatically within these budgets; Use latest image is not used in Chat." : ""}`;
       $("chat-context-help").textContent = budgets;
-      const help = `GPT-5.6-sol: up to ${promptLimit(session).toLocaleString()} characters per prompt. ${canAttach(session) ? "Send text, an image, or both." : "Image input is not supported by this backend."} ${capability?.streaming ? "Replies appear as they arrive." : "The saved reply appears when ready; this provider is not streaming tokens."}`;
+      const help = `GPT-6.1-sol: up to ${promptLimit(session).toLocaleString()} characters per prompt. ${canAttach(session) ? "Send text, an image, or both." : "Image input is not supported by this backend."} ${capability?.streaming ? "Replies appear as they arrive." : "The saved reply appears when ready; this provider is not streaming tokens."}`;
       $("model-help-text").textContent = help;
       $("settings-model-controls").textContent = `${help} ${budgets}`;
       return;
@@ -256,7 +257,7 @@
       const efforts = Array.isArray(chat.reasoningEfforts) && chat.reasoningEfforts.length > 0 &&
         chat.reasoningEfforts.every((effort) => typeof effort === "string" && REASONING_EFFORTS.has(effort))
         ? [...new Set(["default", ...chat.reasoningEfforts])] : ["default"];
-      chatModel = { id: CHAT_MODEL, label: "GPT-5.6-sol", mode: "chat", configured: chat.configured,
+      chatModel = { id: CHAT_MODEL, label: "GPT-6.1-sol", mode: "chat", configured: chat.configured,
         reasoningEfforts: efforts,
         defaultReasoningEffort: efforts.includes(chat.defaultReasoningEffort) ? chat.defaultReasoningEffort : "default",
         streaming: chat.streaming, supportsImages: chat.supportsImages === true,
@@ -595,7 +596,7 @@
     $("send-button").disabled = disabled || !hasInput || !configured || editingUnsupported || Boolean(invalidInput);
     $("send-button").title = !configured ? `Check ${modelLabel(selectedModelId(session))} setup in Settings before sending.`
       : editingUnsupported ? "This model does not support editing. Remove the attachment and turn off Use latest image."
-      : invalidInput || (disabled ? "This chat is busy. You can switch or start another chat." : chat ? "Send to GPT-5.6-sol" : `Generate one image with ${modelLabel(session.draft.model)}`);
+      : invalidInput || (disabled ? "This chat is busy. You can switch or start another chat." : chat ? "Send to GPT-6.1-sol" : `Generate one image with ${modelLabel(session.draft.model)}`);
     $("send-label").textContent = request?.phase === "unconfirmed" ? "Awaiting result" : chatBusy(session) ? (turnMode(session) === "chat" ? "Responding…" : "Creating…") : chat ? "Send" : "Generate";
     $("check-result").disabled = Boolean(session.read);
     $("resume-draft").hidden = request?.phase !== "unconfirmed";
@@ -631,7 +632,7 @@
     const label = text(selected?.label, modelLabel(id));
     const configured = selected?.configured === true;
     const unknown = !selected;
-    const setupPath = id === CHAT_MODEL ? "the GPT-5.6-sol text-chat configuration" : MODEL_DEFAULTS.get(id).setupPath;
+    const setupPath = id === CHAT_MODEL ? "the GPT-6.1-sol text-chat configuration" : MODEL_DEFAULTS.get(id).setupPath;
     $("status-chip-text").textContent = state.statusLoading ? "Checking setup" : configured ? "Configured · not tested" : unknown ? "Setup unavailable" : "Setup needed";
     $("status-chip").title = `${label}: ${$("status-chip-text").textContent}`;
     $("model-readiness").textContent = $("status-chip-text").textContent;
@@ -995,7 +996,7 @@
     // another tab's newer model choice, must never overwrite an owned draft.
     if (!previous && !session.request && session.draft.version === 0 && !hasDraft(session)) {
       const latestModel = [...chat.messages].reverse().find((message) =>
-        message.model === CHAT_MODEL || MODEL_DEFAULTS.has(message.model))?.model;
+        textMessage(message) || MODEL_DEFAULTS.has(message.model))?.model;
       session.draft.mode = MODEL_DEFAULTS.has(latestModel) ? "images" : "chat";
       session.draft.model = MODEL_DEFAULTS.has(latestModel) ? latestModel : GPT_MODEL;
     }

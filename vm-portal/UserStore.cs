@@ -8,7 +8,7 @@ using System.Text.Json.Serialization;
 
 namespace ImageChat;
 
-public sealed record UserView(string Id, string Username, string Role, bool Enabled, DateTimeOffset CreatedAt);
+public sealed record UserView(string Id, string Username, string Role, bool Enabled, DateTimeOffset CreatedAt, bool ChatImagesAllowed);
 
 // Credential-bearing records are deliberately internal. Only ToView() belongs in HTTP responses.
 internal sealed record Account(
@@ -21,9 +21,10 @@ internal sealed record Account(
     [property: JsonRequired] DateTimeOffset CreatedAt,
     int FailedLoginCount = 0,
     DateTimeOffset? FailureWindowStartedAt = null,
-    DateTimeOffset? LockedUntil = null)
+    DateTimeOffset? LockedUntil = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ChatImagesAllowed = null)
 {
-    public UserView ToView() => new(Id, Username, Role, Enabled, CreatedAt);
+    public UserView ToView() => new(Id, Username, Role, Enabled, CreatedAt, ChatImagesAllowed != false);
     public override string ToString() => "Account { [redacted] }";
 }
 
@@ -95,7 +96,7 @@ public sealed class UserStore
         });
     }
 
-    public UserView Create(string username, string password, string role)
+    public UserView Create(string username, string password, string role, bool chatImagesAllowed = true)
     {
         ValidateUsername(username);
         ValidatePassword(password);
@@ -105,7 +106,7 @@ public sealed class UserStore
         return WithFile(users =>
         {
             EnsureCanCreate(users, username);
-            var account = NewAccount(username, role, hash);
+            var account = NewAccount(username, role, hash) with { ChatImagesAllowed = chatImagesAllowed ? null : false };
             users.Users.Add(account);
             Save(users);
             return account.ToView();
@@ -141,7 +142,7 @@ public sealed class UserStore
         });
     }
 
-    public UserView Update(string id, string role, bool enabled, string? password = null)
+    public UserView Update(string id, string role, bool enabled, string? password = null, bool? chatImagesAllowed = null)
     {
         ValidateRole(role);
         if (password != null) ValidatePassword(password);
@@ -151,14 +152,16 @@ public sealed class UserStore
         {
             var account = GetAccount(users, id);
             EnsureAdminRemains(users, account, role, enabled);
-            var changed = account.Role != role || account.Enabled != enabled || hash != null;
-            if (!changed) return account.ToView();
+            var credentialsChanged = account.Role != role || account.Enabled != enabled || hash != null;
+            var allowChatImages = chatImagesAllowed ?? (account.ChatImagesAllowed != false);
+            if (!credentialsChanged && allowChatImages == (account.ChatImagesAllowed != false)) return account.ToView();
             var updated = account with
             {
                 Role = role,
                 Enabled = enabled,
                 PasswordHash = hash ?? account.PasswordHash,
-                SecurityStamp = NewStamp(),
+                SecurityStamp = credentialsChanged ? NewStamp() : account.SecurityStamp,
+                ChatImagesAllowed = allowChatImages ? null : false,
                 FailedLoginCount = hash == null ? account.FailedLoginCount : 0,
                 FailureWindowStartedAt = hash == null ? account.FailureWindowStartedAt : null,
                 LockedUntil = hash == null ? account.LockedUntil : null

@@ -17,12 +17,14 @@ namespace ImageChat.Tests;
 public sealed class AppBuildTests
 {
     [Fact]
-    public void AppModelsDefaultToAstraWithoutChangingChatOrLegacyWork()
+    public void AppModelsDefaultToSolWithoutChangingChatOrLegacyWork()
     {
         var chat = new ChatModelOptions { ApiKey = "test-key", Deployment = "legacy-chat" };
         var models = new AppBuildModelCatalog(new(), chat);
-        Assert.Equal("gpt-6-astra", models.Resolve(null).Deployment);
-        Assert.Equal("gpt-5.6-sol", models.ResolveQueued("gpt-5.6-sol").Deployment);
+        Assert.Equal("gpt-6.1-sol", models.Resolve(null).Deployment);
+        Assert.Equal("gpt-6-astra", models.ResolveQueued("gpt-6-astra").Deployment);
+        Assert.Throws<AppException>(() => models.Resolve("gpt-5.6-sol"));
+        Assert.Equal(new[] { "gpt-6.1-sol", "gpt-6-astra" }, models.Statuses().Select(model => model.Id));
         Assert.Equal(ChatModelOptions.ModelId, models.Resolve(ChatModelOptions.ModelId).Deployment);
         Assert.Equal(chat.Deployment, models.ResolveQueued(null).Deployment);
         Assert.Equal(2048, chat.MaxOutputTokens);
@@ -34,6 +36,35 @@ public sealed class AppBuildTests
     }
 
     [Fact]
+    public void BoundModelConnectionsKeepAstraEndpointAndCredentialsIndependentFromDefaultSol()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Foundry:Chat:Endpoint"] = "https://sol.example/openai/v1/responses",
+            ["Foundry:Chat:Deployment"] = "gpt-6.1-sol",
+            ["Foundry:Chat:ApiKey"] = "sol-test-key",
+            ["AppBuild:ModelConnections:gpt-6-astra:Endpoint"] = "https://new-astra.example/openai/v1/responses",
+            ["AppBuild:ModelConnections:gpt-6-astra:Deployment"] = "astra-custom",
+            ["AppBuild:ModelConnections:gpt-6-astra:ApiKey"] = "astra-test-key"
+        }).Build();
+        var chat = configuration.GetSection("Foundry:Chat").Get<ChatModelOptions>()!;
+        var options = configuration.GetSection("AppBuild").Get<AppBuildOptions>()!;
+        var catalog = new AppBuildModelCatalog(options, chat);
+        var sol = catalog.Resolve(null);
+        var astra = catalog.Resolve("gpt-6-astra");
+        Assert.Equal("gpt-6.1-sol", sol.Deployment);
+        Assert.Equal("https://sol.example/openai/v1/responses", sol.RequestUri().AbsoluteUri);
+        Assert.Equal("sol-test-key", sol.ApiKey);
+        Assert.Equal("astra-custom", astra.Deployment);
+        Assert.Equal("https://new-astra.example/openai/v1/responses", astra.RequestUri().AbsoluteUri);
+        Assert.Equal("astra-test-key", astra.ApiKey);
+        Assert.All(catalog.Statuses(), status => Assert.True(status.Configured));
+        Assert.Equal(1000000, astra.MaxContextCharacters);
+        Assert.Equal(256000, sol.MaxContextCharacters);
+        Assert.Equal(2048, chat.MaxOutputTokens);
+    }
+
+    [Fact]
     public void AstraBuildContextDefaultsToOneMillionCharactersWithoutChangingChatOrSol()
     {
         var chat = new ChatModelOptions { ApiKey = "chat-key" };
@@ -41,19 +72,19 @@ public sealed class AppBuildTests
         var options = new AppBuildOptions();
         options.ModelConnections["gpt-6-astra"] = astra;
         var catalog = new AppBuildModelCatalog(options, chat);
-        var resolved = catalog.Resolve(null);
+        var resolved = catalog.Resolve("gpt-6-astra");
         Assert.Equal(1000000, resolved.MaxPromptCharacters);
         Assert.Equal(1000000, resolved.MaxContextCharacters);
         Assert.Null(resolved.ConfigurationError());
-        Assert.Equal(256000, catalog.Resolve("gpt-5.6-sol").MaxPromptCharacters);
-        Assert.Equal(256000, catalog.Resolve("gpt-5.6-sol").MaxContextCharacters);
+        Assert.Equal(256000, catalog.Resolve(null).MaxPromptCharacters);
+        Assert.Equal(256000, catalog.Resolve(null).MaxContextCharacters);
         Assert.Equal(64000, chat.MaxPromptCharacters);
         Assert.Equal(256000, chat.MaxContextCharacters);
         Assert.Equal(64000, astra.MaxPromptCharacters);
         Assert.Equal(256000, astra.MaxContextCharacters);
         options.AstraMaxContextCharacters = 500000;
-        Assert.Equal(500000, catalog.Resolve(null).MaxPromptCharacters);
-        Assert.Equal(500000, catalog.Resolve(null).MaxContextCharacters);
+        Assert.Equal(500000, catalog.Resolve("gpt-6-astra").MaxPromptCharacters);
+        Assert.Equal(500000, catalog.Resolve("gpt-6-astra").MaxContextCharacters);
     }
 
     [Theory]
@@ -77,7 +108,7 @@ public sealed class AppBuildTests
         options.ModelConnections["gpt-6-astra"] = astra;
         var catalog = new AppBuildModelCatalog(options, chat);
         Assert.Equal(tokens, catalog.Resolve(null).MaxOutputTokens);
-        Assert.Equal(tokens, catalog.Resolve("gpt-5.6-sol").MaxOutputTokens);
+        Assert.Equal(tokens, catalog.Resolve("gpt-6-astra").MaxOutputTokens);
         Assert.Equal(tokens, catalog.ResolveQueued(null).MaxOutputTokens);
         Assert.Equal(2048, chat.MaxOutputTokens);
         Assert.Equal(2048, astra.MaxOutputTokens);
@@ -105,7 +136,7 @@ public sealed class AppBuildTests
     }
 
     [Theory]
-    [InlineData("gpt-6-astra")]
+    [InlineData("gpt-6.1-sol")]
     public void UnavailableDefaultDoesNotFallBackAndCanUseIndependentConnection(string id)
     {
         var options = new AppBuildOptions { UnavailableModels = [id] };
@@ -114,7 +145,7 @@ public sealed class AppBuildTests
         Assert.False(catalog.Statuses().Single(model => model.Id == id).Configured);
         Assert.Equal(503, Assert.Throws<AppException>(() => catalog.Resolve(id)).StatusCode);
         Assert.Equal(503, Assert.Throws<AppException>(() => catalog.Resolve(null)).StatusCode);
-        Assert.Equal(ChatModelOptions.ModelId, catalog.Resolve(ChatModelOptions.ModelId).Deployment);
+        Assert.Equal("gpt-6-astra", catalog.Resolve("gpt-6-astra").Deployment);
         options.UnavailableModels = [];
         options.ModelConnections[id] = new ChatModelOptions { Deployment = "astra-custom", Endpoint = "https://astra.example", ApiKey = "separate-test-key" };
         Assert.Equal("astra-custom", catalog.Resolve(id).Deployment);
@@ -310,7 +341,7 @@ public sealed class CloudAppBuildTests : IDisposable
         users.Create("project-user", "Project-user-password-123!", "user");
         (await client.PostAsJsonAsync("/api/auth/login", new { username = "project-user", password = "Project-user-password-123!" })).EnsureSuccessStatusCode();
         var status = (await client.GetFromJsonAsync<JsonElement>("/api/projects/status"));
-        Assert.Equal("gpt-6-astra", status.GetProperty("defaultModel").GetString());
+        Assert.Equal("gpt-6.1-sol", status.GetProperty("defaultModel").GetString());
         Assert.Equal(2, status.GetProperty("models").GetArrayLength());
         var created = await client.PostAsJsonAsync("/api/projects", new AppProjectInput("API project", "web"));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -319,10 +350,10 @@ public sealed class CloudAppBuildTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         var accepted = await client.PostAsJsonAsync($"/api/projects/{project.Id}/builds", new AppBuildInput("Make a counter"));
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
-        Assert.Equal("gpt-6-astra", (await accepted.Content.ReadFromJsonAsync<AppBuildView>())!.Model);
+        Assert.Equal("gpt-6.1-sol", (await accepted.Content.ReadFromJsonAsync<AppBuildView>())!.Model);
         string? workerModel = null;
         await new AppBuildWorker(storage, model => { workerModel = model; return new FakeGenerator(); }, new FakeSandbox(), new()).ProcessOneAsync(default);
-        Assert.Equal("gpt-6-astra", workerModel);
+        Assert.Equal("gpt-6.1-sol", workerModel);
         var saved = (await client.GetFromJsonAsync<AppProjectView>($"/api/projects/{project.Id}"))!;
         var build = Assert.Single(saved.Builds);
         var asset = Assert.Single(build.Assets);
@@ -492,7 +523,7 @@ public sealed class CloudAppBuildTests : IDisposable
         var first = await client.PostAsJsonAsync(path, new AppBuildRetryInput());
         Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
         var retry = (await first.Content.ReadFromJsonAsync<AppBuildView>())!;
-        Assert.Equal("gpt-6-astra", retry.Model);
+        Assert.Equal("gpt-6.1-sol", retry.Model);
         Assert.Equal(retry.Id, (await (await client.PostAsJsonAsync(path, new AppBuildRetryInput())).Content.ReadFromJsonAsync<AppBuildView>())!.Id);
         Assert.Equal("failed", store.Get(project.Id, user.Id).Builds.Single(build => build.Id == original.Id).Status);
     }
@@ -768,7 +799,7 @@ public sealed class CloudAppBuildTests : IDisposable
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         var followup = (await response.Content.ReadFromJsonAsync<AppBuildView>())!;
         Assert.Equal("queued", followup.Status);
-        Assert.Equal("gpt-6-astra", followup.Model);
+        Assert.Equal("gpt-6.1-sol", followup.Model);
         Assert.Equal(first.Id, store.Get(project.Id, user.Id).ActiveBuild);
         Assert.Equal(429, Assert.Throws<AppException>(() => store.Submit(project.Id, user.Id, new("Excess request"))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/api/projects/{project.Id}/builds/{followup.Id}/cancel", new { })).StatusCode);
@@ -946,7 +977,7 @@ public sealed class CloudAppBuildTests : IDisposable
     {
         await using var local = new ApiTests.AppFactory();
         var options = new AppBuildOptions { Enabled = true, SandboxJobId = "/test/job", SandboxImage = "fixture" };
-        options.ModelConnections["gpt-5.6-sol"] = new ChatModelOptions { ApiKey = "test-key", SupportsImages = false };
+        options.ModelConnections["gpt-6.1-sol"] = new ChatModelOptions { ApiKey = "test-key", SupportsImages = false };
         using var factory = local.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
         {
             services.RemoveAll<AppBuildOptions>(); services.AddSingleton(options);
@@ -971,7 +1002,7 @@ public sealed class CloudAppBuildTests : IDisposable
         using (var invalid = Form([1, 2, 3])) Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync(path, invalid)).StatusCode);
         using (var invalid = Form(CoreTests.Png, count: 2)) Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync(path, invalid)).StatusCode);
         using (var invalid = Form(new byte[InputRules.MaxImageBytes + 1])) Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync(path, invalid)).StatusCode);
-        using (var unsupported = Form(CoreTests.Png, "gpt-5.6-sol")) Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync(path, unsupported)).StatusCode);
+        using (var unsupported = Form(CoreTests.Png, "gpt-6.1-sol")) Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync(path, unsupported)).StatusCode);
         Assert.Empty(store.Get(project.Id, user.Id).Builds);
         Assert.Empty(storage.Rows("inputupload", "projects"));
         client.DefaultRequestHeaders.Remove("X-ImageChat-Request");

@@ -16,6 +16,67 @@ namespace VmPortal.Tests;
 public sealed class ApiTests
 {
     [Fact]
+    public async Task GenerateAppIsHomeAndOnlyAdminsCanChangeChatImagesAccess()
+    {
+        await using var factory = new PortalFactory("web");
+        using var anonymous = factory.CreateClient(new() { AllowAutoRedirect = false });
+        using var admin = factory.CreateClient(new() { AllowAutoRedirect = false });
+        using var member = factory.CreateClient(new() { AllowAutoRedirect = false });
+        var users = factory.Services.GetRequiredService<UserStore>();
+        var password = Guid.NewGuid().ToString("N");
+        users.Bootstrap("featureadmin", password);
+        var account = users.Create("featuremember", password, "user");
+        Assert.True(account.ChatImagesAllowed); // An account written without an override.
+        Assert.Equal("/login", (await anonymous.GetAsync("/")).Headers.Location?.OriginalString);
+        Assert.Equal("/login", (await anonymous.GetAsync("/chat")).Headers.Location?.OriginalString);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/chats")).StatusCode);
+        foreach (var (client, username) in new[] { (admin, "featureadmin"), (member, "featuremember") })
+        {
+            client.DefaultRequestHeaders.Add("X-ImageChat-Request", "1");
+            (await client.PostAsJsonAsync("/api/auth/login", new { username, password })).EnsureSuccessStatusCode();
+            var home = await client.GetAsync("/");
+            Assert.Equal(HttpStatusCode.Redirect, home.StatusCode);
+            Assert.Equal("/apps", home.Headers.Location?.OriginalString);
+            Assert.Contains("Generate app", await client.GetStringAsync("/apps"));
+        }
+        Assert.Contains("Chat &amp; Images", await member.GetStringAsync("/chat"));
+        Assert.Equal("/chat", (await member.GetAsync("/index.html")).Headers.Location?.OriginalString);
+        Assert.Equal(HttpStatusCode.NotFound, (await member.GetAsync("/Pages/chat.html")).StatusCode);
+        var chat = await member.PostAsJsonAsync("/api/chats", new { });
+        Assert.Equal(HttpStatusCode.Created, chat.StatusCode);
+        var id = (await chat.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+        var accountPath = $"/api/admin/users/{account.Id}";
+        var disabled = new { role = "user", enabled = true, chatImagesAllowed = false };
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.PutAsJsonAsync(accountPath, disabled)).StatusCode);
+        Assert.False((await (await admin.PutAsJsonAsync(accountPath, disabled)).Content.ReadFromJsonAsync<UserView>())!.ChatImagesAllowed);
+        var session = await member.GetFromJsonAsync<JsonElement>("/api/auth/session");
+        Assert.True(session.GetProperty("authenticated").GetBoolean());
+        Assert.False(session.GetProperty("user").GetProperty("chatImagesAllowed").GetBoolean());
+        var deniedPage = await member.GetAsync("/CHAT/");
+        Assert.Equal(HttpStatusCode.Redirect, deniedPage.StatusCode);
+        Assert.Equal("/apps", deniedPage.Headers.Location?.OriginalString);
+        Assert.Contains("id=\"chat-images-link\" href=\"/chat\" hidden", await member.GetStringAsync("/apps"));
+        foreach (var path in new[] { "/api/chats", $"/api/chats/{id}", "/api/status", "/API/IMAGES/any" })
+            Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.PostAsJsonAsync($"/api/chats/{id}/text-messages", new { prompt = "hello" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.PostAsJsonAsync($"/api/chats/{id}/messages", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.DeleteAsync($"/api/chats/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await member.GetAsync("/api/projects/status")).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await member.PostAsJsonAsync("/api/projects", new { title = "Apps only", target = "web" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/chat")).StatusCode);
+
+        var unchanged = await admin.PutAsJsonAsync(accountPath, new { role = "user", enabled = true });
+        Assert.False((await unchanged.Content.ReadFromJsonAsync<UserView>())!.ChatImagesAllowed);
+        var newAccount = await admin.PostAsJsonAsync("/api/admin/users", new { username = "appsonlynew", password, role = "user", chatImagesAllowed = false });
+        Assert.Equal(HttpStatusCode.Created, newAccount.StatusCode);
+        Assert.False((await newAccount.Content.ReadFromJsonAsync<UserView>())!.ChatImagesAllowed);
+        var restored = await admin.PutAsJsonAsync(accountPath, new { role = "user", enabled = true, chatImagesAllowed = true });
+        Assert.True((await restored.Content.ReadFromJsonAsync<UserView>())!.ChatImagesAllowed);
+        Assert.Equal(HttpStatusCode.OK, (await member.GetAsync("/chat")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await member.GetAsync($"/api/chats/{id}")).StatusCode);
+    }
+
+    [Fact]
     public async Task AssetShareLinksExposeOnlySelectedDownloadAndCanBeRevoked()
     {
         await using var factory = new PortalFactory("web");

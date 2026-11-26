@@ -34,6 +34,7 @@
     if (id === "mai-image-2.5-flash") return "MAI-Image-2.5-Flash (Preview)";
     if (id === "flux.2-pro") return "FLUX.2-pro";
     if (id === "gpt-5.6-sol") return "GPT-5.6-sol";
+    if (id === "gpt-6.1-sol") return "GPT-6.1-sol";
     return typeof id === "string" && id.trim() && !/^gpt$/i.test(id.trim()) ? id : "Legacy / unknown model";
   }
 

@@ -5,7 +5,7 @@
   const maxImageBytes = 20 * 1024 * 1024;
   let attachment = null, attachmentRevision = 0;
   let preview = null;
-  let models = [], defaultModel = "gpt-6-astra";
+  let models = [], defaultModel = "gpt-6.1-sol";
   let account = null, selected = null, projects = [], ready = false, pending = false, timer = null, revision = 0;
   const states = { queued: "Queued", generating: "Generating source", building: "Building", cancelling: "Cancelling", cancelled: "Cancelled", completed: "Completed", failed: "Failed" };
   function error(message = "") { element("project-error").textContent = message; element("project-error").hidden = !message; }
@@ -320,7 +320,7 @@
     if (!await session()) return;
     const status = await api("/api/projects/status"); ready = status.configured;
     models = status.models || [];
-    defaultModel = status.defaultModel || "gpt-6-astra";
+    defaultModel = status.defaultModel || "gpt-6.1-sol";
     element("build-model").replaceChildren();
     for (const model of models) {
       const option = text("option", model.id + (model.configured ? "" : " (unavailable)"));

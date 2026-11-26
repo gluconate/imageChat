@@ -1,7 +1,7 @@
 param(
     [string]$Hostname = 'framevmaxgy6k6rw7lwe.eastus.cloudapp.azure.com',
     [string]$SshHost = 'azureuser@20.121.5.13',
-    [string]$SecretUri = 'https://azkv63py4jpyygbgg.vault.azure.net/secrets/foundryconfig/81ebd79e934240d08c706bb9ce5290d7',
+    [string]$SecretUri = 'https://azkv63py4jpyygbgg.vault.azure.net/secrets/foundryconfig/9e7f84bf215641038f99799319a51ab8',
     [string]$Dotnet = 'dotnet',
     [string]$KnownHostsFile = "$HOME/.ssh/known_hosts"
 )

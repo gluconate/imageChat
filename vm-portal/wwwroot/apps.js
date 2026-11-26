@@ -7,7 +7,7 @@
   let attachment = null, attachmentRevision = 0;
   let preview = null;
   let sharing = null, shareBusy = false;
-  let models = [], defaultModel = "gpt-6-astra";
+  let models = [], defaultModel = "gpt-6.1-sol";
   let quota = null;
   let mentionOptions = [], mentionIndex = 0, mentionStart = -1;
   let account = null, selected = null, projects = [], ready = false, pending = false, timer = null, revision = 0;
@@ -150,8 +150,56 @@
     if (account && value.user.id !== account.id) { clearDrafts(); selected = null; location.reload(); return false; }
     account = value.user;
     element("project-account").textContent = account.username;
+    element("chat-images-link").hidden = account.chatImagesAllowed !== true;
+    element("project-admin").hidden = account.role !== "admin";
+    element("project-account-actions").hidden = false;
     return true;
   }
+  const passwordDialog = element("project-password-dialog");
+  const passwordForm = element("project-password-form");
+  const passwordError = element("project-password-error");
+  const passwordSave = element("project-password-save");
+  const passwordClose = element("project-password-close");
+  function signedOut() {
+    clearDrafts();
+    try { localStorage.removeItem("frame.activeChatId"); } catch { /* Storage is optional. */ }
+    location.replace("/login");
+  }
+  element("project-logout").addEventListener("click", async event => {
+    if (!confirm("Sign out? Unsent drafts in this tab will be cleared.")) return;
+    const button = event.currentTarget;
+    button.disabled = true;
+    try { await api("/api/auth/logout", { method: "POST" }); signedOut(); }
+    catch (problem) { error(problem.message); }
+    finally { button.disabled = false; }
+  });
+  element("project-password-open").addEventListener("click", () => {
+    passwordError.hidden = true;
+    passwordDialog.showModal();
+  });
+  passwordClose.addEventListener("click", () => passwordDialog.close());
+  passwordDialog.addEventListener("close", () => passwordForm.reset());
+  passwordDialog.addEventListener("cancel", event => { if (passwordSave.disabled) event.preventDefault(); });
+  passwordForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (passwordSave.disabled) return;
+    passwordSave.disabled = passwordClose.disabled = true;
+    passwordError.hidden = true;
+    try {
+      await api("/api/auth/password", { method: "POST", body: JSON.stringify({
+        currentPassword: element("project-current-password").value,
+        newPassword: element("project-new-password").value
+      }) });
+      passwordDialog.close();
+      signedOut();
+    } catch (problem) {
+      passwordError.textContent = problem.message;
+      passwordError.hidden = false;
+    } finally {
+      passwordForm.reset();
+      passwordSave.disabled = passwordClose.disabled = false;
+    }
+  });
   function controls() {
     const asking = element("request-mode").value === "question";
     element("request-mode").disabled = pending;
@@ -518,7 +566,7 @@
     if (!await session()) return;
     const status = await api("/api/projects/status"); ready = status.configured;
     models = status.models || [];
-    defaultModel = status.defaultModel || "gpt-6-astra";
+    defaultModel = status.defaultModel || "gpt-6.1-sol";
     element("build-model").replaceChildren();
     for (const model of models) {
       const option = text("option", model.id + (model.configured ? "" : " (unavailable)"));

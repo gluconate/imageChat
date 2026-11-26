@@ -100,7 +100,7 @@ public sealed record AppBuildModelStatus(string Id, bool Configured, string? Mes
 
 public sealed class AppBuildModelCatalog(AppBuildOptions options, ChatModelOptions chat)
 {
-    public const string DefaultModel = "gpt-6-astra";
+    public const string DefaultModel = ChatModelOptions.ModelId;
 
     public ChatModelOptions Resolve(string? model)
     {

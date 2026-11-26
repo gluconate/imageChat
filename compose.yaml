@@ -4,8 +4,8 @@ services:
     ports:
       - "127.0.0.1:5080:8080"
     environment:
-      Foundry__Chat__Endpoint: ${CHAT_ENDPOINT:-https://embedding-0483-resource.services.ai.azure.com/openai/v1/responses}
-      Foundry__Chat__Deployment: ${CHAT_DEPLOYMENT:-gpt-5.6-sol}
+      Foundry__Chat__Endpoint: ${CHAT_ENDPOINT:-https://parths1229-0146-resource.services.ai.azure.com/openai/v1/responses}
+      Foundry__Chat__Deployment: ${CHAT_DEPLOYMENT:-gpt-6.1-sol}
       Foundry__Chat__AuthMode: ${CHAT_AUTH_MODE:-ApiKey}
       Foundry__Chat__ApiKey: ${CHAT_API_KEY:-}
       Foundry__Chat__Streaming: ${CHAT_STREAMING:-true}

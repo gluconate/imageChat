@@ -200,6 +200,13 @@ app.Use(async (context, next) =>
         await context.ForbidAsync();
         return;
     }
+    if ((context.Request.Path.StartsWithSegments("/api/chats") ||
+         context.Request.Path.StartsWithSegments("/api/images") ||
+         context.Request.Path.StartsWithSegments("/api/status")) && !AccountSecurity.CanAccessChatImages(context))
+    {
+        await context.ForbidAsync();
+        return;
+    }
     await next();
 });
 app.Use(async (context, next) =>
@@ -234,11 +241,16 @@ app.Use(async (context, next) =>
     }
 });
 app.UseRateLimiter();
-app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapAccountEndpoints();
 app.MapTextChat();
 app.MapAppBuilds();
+app.MapMethods("/", ["GET", "HEAD"], () => Results.Redirect("/apps"));
+app.MapMethods("/index.html", ["GET", "HEAD"], () => Results.Redirect("/chat"));
+app.MapMethods("/chat", ["GET", "HEAD"], (HttpContext context, IWebHostEnvironment env) =>
+    AccountSecurity.CanAccessChatImages(context)
+        ? Results.File(Path.Combine(env.ContentRootPath, "Pages", "chat.html"), "text/html; charset=utf-8")
+        : Results.Redirect("/apps"));
 app.MapGet("/login", (IWebHostEnvironment env) => Results.File(Path.Combine(env.WebRootPath, "login.html"), "text/html; charset=utf-8")).AllowAnonymous();
 app.MapGet("/admin", (IWebHostEnvironment env) => Results.File(Path.Combine(env.WebRootPath, "admin.html"), "text/html; charset=utf-8"))
     .RequireAuthorization(policy => policy.RequireRole("admin"));

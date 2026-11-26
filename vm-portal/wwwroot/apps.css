@@ -1,5 +1,7 @@
 .projects-page { background: #f6f7f5; letter-spacing: 0; }
 .project-topbar { display: flex; align-items: center; gap: 28px; min-height: 72px; padding: 16px 28px; border-bottom: 1px solid var(--line); background: #fff; flex-wrap: wrap; }
+.project-account-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+#project-password-form { display: grid; gap: 8px; }
 .project-brand { font-size: 24px; font-weight: 650; text-decoration: none; }
 .project-brand span { color: var(--muted); font-size: 14px; font-weight: 400; }
 #project-account { margin-left: auto; color: var(--muted); font-size: 12px; }

@@ -34,6 +34,7 @@
     if (id === "mai-image-2.5-flash") return "MAI-Image-2.5-Flash (Preview)";
     if (id === "flux.2-pro") return "FLUX.2-pro";
     if (id === "gpt-5.6-sol") return "GPT-5.6-sol";
+    if (id === "gpt-6.1-sol") return "GPT-6.1-sol";
     return typeof id === "string" && id.trim() && !/^gpt$/i.test(id.trim()) ? id : "Legacy / unknown model";
   }
 
@@ -120,7 +121,7 @@
 
   function validUser(user) {
     return user && typeof user.id === "string" && user.id && typeof user.username === "string" &&
-      ["admin", "user"].includes(user.role) && typeof user.enabled === "boolean";
+      ["admin", "user"].includes(user.role) && typeof user.enabled === "boolean" && typeof user.chatImagesAllowed === "boolean";
   }
 
   async function verifyAccount() {
@@ -315,6 +316,7 @@
     $("user-role").value = user?.role || "user";
     $("user-enabled").checked = user?.enabled ?? true;
     $("user-enabled-field").hidden = !user;
+    $("user-chat-images").checked = user?.chatImagesAllowed ?? true;
     $("user-password").value = "";
     $("user-password").required = !user;
     $("user-password-label").textContent = user ? "Reset password (optional)" : "Initial password";
@@ -339,7 +341,7 @@
     event.preventDefault();
     if (state.mutation || state.stopped || !$("user-form").reportValidity()) return;
     const user = state.editing;
-    const payload = { role: $("user-role").value };
+    const payload = { role: $("user-role").value, chatImagesAllowed: $("user-chat-images").checked };
     if (user) payload.enabled = $("user-enabled").checked;
     else payload.username = $("user-username").value;
     if ($("user-password").value) payload.password = $("user-password").value;
@@ -352,16 +354,21 @@
       if (user && payload.role !== user.role) changes.push(`change the role to ${payload.role}`);
       if (user && payload.enabled !== user.enabled) changes.push(payload.enabled ? "enable the account" : "disable the account");
       if (user && payload.password) changes.push("reset the password and revoke sessions");
+      const revokesSessions = changes.length > 0;
+      if (user && payload.chatImagesAllowed !== user.chatImagesAllowed) changes.push(payload.chatImagesAllowed ? "allow Chat & Images" : "block Chat & Images");
       if (user && !changes.length) { $("user-status").textContent = "No changes to save."; return; }
       if (user || payload.role === "admin") {
-        const description = user ? `For “${user.username}”: ${changes.join(", ")}.${user.id === state.user.id ? " This is your account; saving will sign you out. Unsent drafts and attachments in your studio tabs will be cleared when they detect the session end." : " Existing sessions may be revoked."}` : "This new account will be able to manage all accounts and view administrator telemetry.";
+        const sessionNotice = !revokesSessions ? "" : user?.id === state.user.id
+          ? " This is your account; saving will sign you out. Unsent drafts and attachments in your studio tabs will be cleared when they detect the session end."
+          : " Existing sessions may be revoked.";
+        const description = user ? `For “${user.username}”: ${changes.join(", ")}.${sessionNotice}` : "This new account will be able to manage all accounts and view administrator telemetry.";
         if (!await confirmAction(user ? "Save account changes?" : "Create an administrator?", description, user ? "Save changes" : "Create administrator")) return;
       }
       if (!await verifyAccount()) return;
       $("user-status").textContent = "Saving account…";
       const result = await api(user ? userPath(user.id) : "/api/admin/users", json(user ? "PUT" : "POST", payload));
       if (state.stopped) return;
-      if (user?.id === state.user.id) { endSession("account-changed"); return; }
+      if (user?.id === state.user.id && revokesSessions) { endSession("account-changed"); return; }
       if (!validUser(result)) throw new Error("The change may have completed, but the response was invalid. Close this dialog and refresh accounts before retrying.");
       $("user-dialog").close();
       await loadUsers(user ? "Account updated." : "Account created.");

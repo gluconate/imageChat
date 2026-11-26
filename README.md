@@ -10,7 +10,7 @@ The application also supports Azure Container Apps Consumption with Blob, Table 
 
 ## Included features
 
-- Streaming multimodal conversation through the `gpt-5.6-sol` Responses deployment, with configurable long-history budgets.
+- Streaming multimodal conversation through the `gpt-6.1-sol` Responses deployment, with configurable long-history budgets.
 - Text-only generation, image-only variation, and text + image editing.
 - Follow-up requests using earlier successful prompts and the latest generated image.
 - Per-chat model selection with independent deployment readiness and model-specific size/quality controls.
@@ -154,9 +154,11 @@ The app processes **one trusted forwarding hop**, accepts only `X-Forwarded-For`
 
 IP identifies a network source, not necessarily a person (NAT/VPNs/shared networks apply). The authenticated user ID provides account attribution. Reference: [ASP.NET Core reverse proxy guidance](https://learn.microsoft.com/aspnet/core/host-and-deploy/proxy-load-balancer?view=aspnetcore-10.0).
 
-## Chat with GPT-5.6-sol (text and images)
+## Chat with GPT-6.1-sol (text and images)
 
-New conversations default to **Chat** with `gpt-5.6-sol`, independently of the three image-generation models. Chat can answer text prompts, analyze an uploaded PNG/JPEG, and discuss prior images in the same conversation. Image-only messages use “Describe this image and help me understand it.” Replies are real model text, rendered as plain text (not executable HTML). Select **Images** to generate or edit pictures. Existing image conversations reopen in Images; an existing in-memory draft always retains its chosen mode. Chat is not silently replaced with Images if the chat deployment is unavailable.
+Saved GPT-5.6-sol replies remain readable and available as conversation context. New requests use GPT-6.1-sol; no old deployment is required to continue a saved chat.
+
+New conversations default to **Chat** with `gpt-6.1-sol`, independently of the three image-generation models. Chat can answer text prompts, analyze an uploaded PNG/JPEG, and discuss prior images in the same conversation. Image-only messages use “Describe this image and help me understand it.” Replies are real model text, rendered as plain text (not executable HTML). Select **Images** to generate or edit pictures. Existing image conversations reopen in Images; an existing in-memory draft always retains its chosen mode. Chat is not silently replaced with Images if the chat deployment is unavailable.
 
 On mobile, the composer is compact by default: mode, thinking effort, a short scrollable input and send/attachment controls remain visible. **Options** expands provider settings and detailed help in a height-limited scrollable panel. Errors, partial-result recovery and context-truncation notices remain outside the collapsed help. Desktop keeps the additional options expanded initially. Image inspiration cards explicitly switch to Images before populating the prompt.
 
@@ -168,7 +170,7 @@ Configure `Foundry:Chat:ReasoningEfforts` to the effort names supported by your 
 
 Higher effort can increase latency, reasoning-token use and cost. `MaxOutputTokens` also budgets the provider's reasoning/output tokens, so a high effort with a small budget can produce an incomplete response; increase the server setting deliberately if needed. No raw reasoning, reasoning summaries, pro mode or new tools are requested. Reference: [Azure reasoning model controls](https://learn.microsoft.com/azure/foundry/openai/how-to/reasoning).
 
-Merge the `Foundry.Chat` section from [appsettings.Models.example.json](appsettings.Models.example.json) into the Key Vault configuration JSON, preserving existing settings. Configure its own API key or `DefaultAzureCredential`, update any pinned version, then restart. The supplied endpoint is `https://embedding-0483-resource.services.ai.azure.com/openai/v1/responses`; an HTTPS resource root is also accepted and the app appends `/openai/v1/responses`. No API-version query or another provider's credentials are inherited. Deployment names are configurable—`gpt-5.6-sol` is treated as your deployment identifier, not a verified public model capability specification.
+Merge the `Foundry.Chat` section from [appsettings.Models.example.json](appsettings.Models.example.json) into the Key Vault configuration JSON, preserving existing settings. Configure its own API key or `DefaultAzureCredential`, update any pinned version, then restart. The supplied endpoint is `https://parths1229-0146-resource.services.ai.azure.com/openai/v1/responses`; an HTTPS resource root is also accepted and the app appends `/openai/v1/responses`. No API-version query or another provider's credentials are inherited. Deployment names are configurable—`gpt-6.1-sol` is treated as your deployment identifier, not a verified public model capability specification.
 
 Requests use the Responses API with `stream: true`, `store: false`, `max_output_tokens`, and chronological user/assistant messages. Images are sent as `input_image` base64 data URLs alongside `input_text`. Only visible output text/refusal events are forwarded; reasoning/tool-event content is not exposed. No tools, browsing, image-generation tools or external image URL fetching are enabled. Set `Foundry:Chat:Streaming=false` if your deployment doesn't support streaming; a complete JSON response is handled in that mode. An unsupported request is never automatically retried with different parameters or another model.
 

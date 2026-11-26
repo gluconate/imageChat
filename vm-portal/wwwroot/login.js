@@ -14,7 +14,7 @@
     leaving = true;
     forgetSelection();
     $("login-password").value = "";
-    location.replace("/"); // Never accept a return URL from the address bar or API.
+    location.replace("/apps"); // Never accept a return URL from the address bar or API.
   }
 
   function update() {

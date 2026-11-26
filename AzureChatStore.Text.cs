@@ -40,7 +40,7 @@ public sealed partial class AzureChatStore
     }
 
     private static bool IsTextAssistant(TableEntity message) =>
-        message.GetString("Role") == "assistant" && message.GetString("Model") == ChatModelOptions.ModelId &&
+        message.GetString("Role") == "assistant" && ChatModelOptions.IsTextModel(message.GetString("Model")) &&
         message.GetString("Size") == "text" && message.GetString("Quality") == "text" && message.GetString("ContentType") == null;
 
     // Pin recovery to this exact busy message and fixed deadline. Both the message and head

@@ -107,6 +107,19 @@ public sealed class TextChatContextTests : IDisposable
     }
 
     [Fact]
+    public void PreviousSolRepliesRemainInContextAfterChangingTheDefaultModel()
+    {
+        var chat = store.Create(Owner);
+        AddTextTurn(chat, "Old request", "Old answer", model: "gpt-5.6-sol");
+        AddTextTurn(chat, "New request", "New answer");
+        var result = Build(chat, "Continue");
+        Assert.False(result.Truncated);
+        Assert.Equal(new[] { "Old request", "Old answer", "New request", "New answer", "Continue" },
+            result.Input.Messages.Select(message => message.Text));
+        Assert.Empty(reads.Calls);
+    }
+
+    [Fact]
     public void HistoryUsesOnlyAdjacentFullySuccessfulPairsAndExactTextModelAnswers()
     {
         var chat = store.Create(Owner);

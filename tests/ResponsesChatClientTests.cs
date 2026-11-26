@@ -22,9 +22,9 @@ public sealed class ResponsesChatClientTests
     public void DefaultsMatchThePublicContract()
     {
         var options = new ChatModelOptions();
-        Assert.Equal("gpt-5.6-sol", ChatModelOptions.ModelId);
+        Assert.Equal("gpt-6.1-sol", ChatModelOptions.ModelId);
         Assert.Equal(ChatModelOptions.ModelId, options.Deployment);
-        Assert.Equal("https://embedding-0483-resource.services.ai.azure.com/openai/v1/responses", options.Endpoint);
+        Assert.Equal("https://parths1229-0146-resource.services.ai.azure.com/openai/v1/responses", options.Endpoint);
         Assert.Equal(options.Endpoint, options.RequestUri().AbsoluteUri);
         Assert.Equal("ApiKey", options.AuthMode);
         Assert.Equal("", options.ApiKey);
@@ -239,7 +239,7 @@ public sealed class ResponsesChatClientTests
     [InlineData(1000001, false)]
     public async Task AstraBuildContextEnforcesOneMillionCharacterBoundaryBeforeHttp(int characters, bool accepted)
     {
-        var options = new AppBuildModelCatalog(new(), Options()).Resolve(null);
+        var options = new AppBuildModelCatalog(new(), Options()).Resolve("gpt-6-astra");
         var handler = new StubHandler(async (request, token) =>
         {
             using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));

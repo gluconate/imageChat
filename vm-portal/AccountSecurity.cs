@@ -19,11 +19,12 @@ public sealed record PasswordInput([property: JsonRequired] string CurrentPasswo
     public override string ToString() => "PasswordInput { [redacted] }";
 }
 public sealed record CreateUserInput([property: JsonRequired] string Username, [property: JsonRequired] string Password,
-    [property: JsonRequired] string Role)
+    [property: JsonRequired] string Role, bool ChatImagesAllowed = true)
 {
     public override string ToString() => "CreateUserInput { [redacted] }";
 }
-public sealed record UpdateUserInput([property: JsonRequired] string Role, [property: JsonRequired] bool Enabled, string? Password = null)
+public sealed record UpdateUserInput([property: JsonRequired] string Role, [property: JsonRequired] bool Enabled,
+    string? Password = null, bool? ChatImagesAllowed = null)
 {
     public override string ToString() => "UpdateUserInput { [redacted] }";
 }
@@ -35,6 +36,10 @@ public static class AccountSecurity
 {
     internal const string StampClaim = "security_stamp";
     private const string Scheme = CookieAuthenticationDefaults.AuthenticationScheme;
+    private static readonly object ValidatedAccountKey = new();
+
+    internal static bool CanAccessChatImages(HttpContext context) =>
+        context.Items[ValidatedAccountKey] is Account { ChatImagesAllowed: not false };
 
     public static void AddAccountSecurity(this IServiceCollection services, IConfiguration config)
     {
@@ -63,7 +68,11 @@ public static class AccountSecurity
                 Account? account = null;
                 try { account = CurrentAccount(context.Principal, context.HttpContext.RequestServices.GetRequiredService<UserStore>()); }
                 catch (AppException) { /* Missing or corrupt storage invalidates cookies, never trusts cached claims. */ }
-                if (account != null) return;
+                if (account != null)
+                {
+                    context.HttpContext.Items[ValidatedAccountKey] = account;
+                    return;
+                }
                 context.RejectPrincipal();
                 await context.HttpContext.SignOutAsync(Scheme);
             };
@@ -130,9 +139,9 @@ public static class AccountSecurity
         var admin = app.MapGroup("/api/admin/users").RequireAuthorization(policy => policy.RequireRole("admin"));
         admin.MapGet("", (UserStore store) => Results.Ok(store.List()));
         admin.MapPost("", (CreateUserInput input, UserStore store) =>
-            Results.Json(store.Create(input.Username, input.Password, input.Role), statusCode: 201));
+            Results.Json(store.Create(input.Username, input.Password, input.Role, input.ChatImagesAllowed), statusCode: 201));
         admin.MapPut("/{id}", (string id, UpdateUserInput input, UserStore store) =>
-            Results.Ok(store.Update(id, input.Role, input.Enabled, input.Password)));
+            Results.Ok(store.Update(id, input.Role, input.Enabled, input.Password, input.ChatImagesAllowed)));
         admin.MapGet("/{id}/app-quota", (string id, UserStore users, AppProjectStore projects) =>
         {
             if (users.Find(id) == null) throw new AppException(404, "Account not found.");

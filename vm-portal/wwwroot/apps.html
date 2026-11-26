@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Frame / App projects</title>
-  <link rel="stylesheet" href="app.css"><link rel="stylesheet" href="apps.css">
-  <script src="apps.js" defer></script>
+  <link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/apps.css">
+  <script src="/apps.js" defer></script>
 </head>
 <body class="projects-page">
   <svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -15,8 +15,21 @@
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
     <symbol id="i-share" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/></symbol>
   </defs></svg>
-  <header class="project-topbar"><a class="project-brand" href="/">Frame <span>/ studio</span></a><nav class="studio-nav" aria-label="Studio navigation"><a href="/">Chat &amp; images</a><a href="/apps" aria-current="page">Generate app</a></nav><span id="project-account"></span></header>
+  <header class="project-topbar"><a class="project-brand" href="/apps">Frame <span>/ studio</span></a><nav class="studio-nav" aria-label="Studio navigation"><a href="/apps" aria-current="page">Generate app</a><a id="chat-images-link" href="/chat" hidden>Chat &amp; Images</a></nav><div class="project-account-actions" id="project-account-actions" hidden><span id="project-account"></span><a id="project-admin" class="text-button" href="/admin" hidden>Administration</a><button id="project-password-open" class="text-button" type="button">Change password</button><button id="project-logout" class="text-button" type="button">Sign out</button></div></header>
   <div id="project-error" class="project-notice" role="alert" hidden></div>
+  <dialog id="project-password-dialog" aria-labelledby="project-password-title">
+    <form id="project-password-form" method="post" action="/api/auth/password">
+      <h2 id="project-password-title">Change password</h2>
+      <p>Changing your password signs you out.</p>
+      <label for="project-current-password">Current password</label>
+      <input id="project-current-password" type="password" autocomplete="current-password" maxlength="128" required>
+      <label for="project-new-password">New password</label>
+      <input id="project-new-password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+      <p id="project-password-error" role="alert" hidden></p>
+      <button id="project-password-close" class="secondary-button" type="button">Cancel</button>
+      <button id="project-password-save" class="primary-button" type="submit">Change password &amp; sign out</button>
+    </form>
+  </dialog>
   <div class="projects-layout">
     <aside class="project-sidebar" aria-label="Projects">
       <div class="project-heading"><h1>App projects</h1><button id="project-refresh" class="icon-button" title="Refresh projects" aria-label="Refresh projects"><svg class="icon"><use href="#i-refresh"/></svg></button></div>
